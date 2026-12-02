@@ -1,7 +1,7 @@
 {
   "format": "ghfind-components-v1",
-  "composedAt": "2026-12-02T10:11:30Z",
-  "trigger": "FindAny/ghfind-frontend v1.0.17",
+  "composedAt": "2026-12-02T10:36:10Z",
+  "trigger": "FindAny/ghfind-frontend v1.0.18",
   "components": [
     {
       "name": "ghfind",
@@ -12,14 +12,14 @@
     {
       "name": "ghfind-server",
       "repository": "FindAny/ghfind-server",
-      "ref": "v1.0.19",
-      "sha": "9568a640982807d03618e034137bae87398f3fc1"
+      "ref": "v1.0.20",
+      "sha": "5811adaef68776a0f0a6d433f4373d112e3520f2"
     },
     {
       "name": "ghfind-frontend",
       "repository": "FindAny/ghfind-frontend",
-      "ref": "v1.0.17",
-      "sha": "3e2ec5fc1824811e16d10019d9b86792c2a9c700"
+      "ref": "v1.0.18",
+      "sha": "114cd5085db54ba3859a602448e5b06773d055fc"
     }
   ]
 }
