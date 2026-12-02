@@ -9,7 +9,7 @@
 set -uo pipefail
 origin=${1:-https://ghfind.com}
 paths=(/ /en /zh /en/leaderboard /zh/leaderboard /en/u/hikariming /zh/u/hikariming
-  /en/vs/torvalds/yyx990803 /en/developers/language/TypeScript /en/projects /en/feed /en/docs
+  /en/vs/torvalds/yyx990803 /en/developers/language/TypeScript /en/feed /en/docs
   /api/score/hikariming /api/stats "/api/leaderboard?view=trending&window=all"
   /api/badge/hikariming "/api/card/hikariming?theme=light" /openapi.json /llms.txt /sitemap.xml)
 body=$(mktemp); trap 'rm -f "$body"' EXIT
