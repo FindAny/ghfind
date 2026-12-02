@@ -120,7 +120,7 @@ jobs:
         if: inputs.component == 'ghfind-server'
         with:
           go-version-file: workspace/go.mod
-          cache-dependency-path: workspace/go.sum
+          cache-dependency-path: workspace/go.mod
       - name: Type checks and lint
         working-directory: workspace
         run: |

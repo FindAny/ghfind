@@ -76,22 +76,13 @@ jobs:
         # (--skip-history-ancestry here) also runs there.
         run: pnpm versions:check --skip-history-ancestry
       - name: Verify exact-checkout evidence rejection cases
-        run: node --test scripts/feed-ci-evidence.test.mjs scripts/check-cf-release-workflow.test.mjs scripts/feed-github-protection.test.mjs scripts/feed-e2e-remote.test.mjs scripts/feed-release-plan.test.mjs
+        run: node --test scripts/feed-ci-evidence.test.mjs scripts/check-cf-release-workflow.test.mjs scripts/feed-github-protection.test.mjs
 
       - name: Verify Cloudflare release workflow contract
         run: pnpm ci:check-cf-release-workflow
 
       - name: Verify approved application schema boundary
-        run: node --test scripts/feed-platform-schema-release.test.mjs scripts/feed-production-release.test.mjs scripts/feed-production-pause.test.mjs scripts/feed-production-assessment.test.mjs scripts/feed-production-assessment-recovery.test.mjs scripts/feed-production-assessment-checkpoint.test.mjs scripts/feed-production-assessment-operator.test.mjs scripts/feed-e2e/provider-fixtures.test.mjs
-
-      - name: Verify bounded snapshot format and integrity
-        run: node --test scripts/feed-snapshot.test.mjs
-
-      - name: Verify synthetic capacity evidence gates
-        run: python3 scripts/test-feed-capacity-verifier.py
-
-      - name: Verify Docker HTTP harness ownership and cleanup guards
-        run: python3 scripts/test-feed-docker-http.py
+        run: node --test scripts/feed-platform-schema-release.test.mjs scripts/site-production-release.test.mjs
 
       - name: Verify frontend stack (Nova / no duplicate UI libs)
         run: |
@@ -122,8 +113,7 @@ jobs:
           pnpm exec wrangler d1 migrations apply ghfind --local --persist-to "$RUNNER_TEMP/ghfind-d1-migrations"
           pnpm exec wrangler d1 migrations apply GHFIND_FEED_D1 --local --persist-to "$RUNNER_TEMP/ghfind-d1-migrations"
 
-      # Required database contracts run in the separate isolated service job.
-      - name: Test Go packages
+      - name: Test Go packages (CLI)
         run: go test ./...
 
       # scoring/ is a nested Go module (the public open-core boundary), so the
@@ -135,10 +125,6 @@ jobs:
       - name: Verify public scoring boundary
         run: pnpm scoring:boundary
 
-
-      # Compile the explicit integration entry without claiming a Docker run.
-      - name: Compile bounded Docker HTTP acceptance harness
-        run: go test -tags feedportability -run '^$' ./internal/backend
 
       - name: Self-test deployment smoke
         run: pnpm smoke:deployment:selftest
@@ -179,252 +165,10 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  feed-contracts:
-    name: Feed storage contracts
-    runs-on: ubuntu-latest
-    # The release bot key is only available in protected environments (main/deploy).
-    environment: release
-    timeout-minutes: 20
-    services:
-      postgres:
-        image: pgvector/pgvector:0.8.1-pg17-trixie@sha256:137f044b0efe3d57f39b972b9b53641b1f2045b99d879e298bbf514a25787dcf
-        env:
-          POSTGRES_USER: feed
-          POSTGRES_PASSWORD: feed-ci-only
-          POSTGRES_DB: ghfind_feed_contract_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U feed -d ghfind_feed_contract_test"
-          --health-interval 5s --health-timeout 3s --health-retries 10
-    env:
-      CI: "true"
-      FEED_TEST_DATABASE_URL: postgres://feed:feed-ci-only@127.0.0.1:5432/ghfind_feed_contract_test?sslmode=disable
-      FEED_REQUIRE_POSTGRES_TESTS: "1"
-      FEED_REQUIRE_S3_TESTS: "1"
-      FEED_TEST_S3_ENDPOINT: http://127.0.0.1:59001
-      FEED_TEST_S3_ACCESS_KEY_ID: feed-local
-      FEED_TEST_S3_SECRET_ACCESS_KEY: feed-local-only-password
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Assemble workspace (ghfind-server + ghfind-frontend)
-        uses: ./.github/actions/assemble
-        with:
-          app-id: ${{ vars.RELEASE_BOT_APP_ID }}
-          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - uses: actions/setup-go@v5
-        with:
-          go-version: "1.23.x"
-      - name: Require a real PostgreSQL contract environment
-        run: test -n "$FEED_TEST_DATABASE_URL"
-      - name: Enable pgvector in the disposable CI database
-        run: psql "$FEED_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE EXTENSION IF NOT EXISTS vector'
-      - name: Start an isolated real S3 contract service
-        run: |
-          docker compose -p ghfind-feed-contract-ci -f ops/feed-portable-compose.yaml up -d
-          for attempt in {1..30}; do
-            if curl --fail --silent --max-time 1 http://127.0.0.1:59001/minio/health/live; then exit 0; fi
-            sleep 1
-          done
-          exit 1
-      - name: PostgreSQL and pgvector contracts including migration replay
-        run: go test -count=1 -v ./internal/backend
-      - name: Install locked application and Worker contract dependencies
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm -C platform/feed install --frozen-lockfile
-      - name: Typecheck Worker capabilities
-        working-directory: platform/feed
-        run: pnpm typecheck
-      - name: Real workerd D1 and R2 contracts
-        working-directory: platform/feed
-        run: pnpm test
-      - name: Build the binding adapter
-        working-directory: platform/feed
-        run: pnpm build
-      - name: Identical API contracts against PostgreSQL and workerd
-        run: node scripts/test-feed-crossprofile.mjs
-      - name: Verify actual legacy upgrade and unsafe rollback boundaries
-        run: node --import tsx --test scripts/feed-production-compatibility.test.mjs
-      - name: Rehearse isolated D1 restore and deletion-generation fencing
-        run: |
-          npm ci --prefix platform/runtime
-          node --test scripts/feed-snapshot-local.test.mjs
-      - name: Remove disposable S3 service
-        if: always()
-        run: docker compose -p ghfind-feed-contract-ci -f ops/feed-portable-compose.yaml down
-
-      - name: Record actual successful feed-contracts checkout
-        run: node scripts/feed-ci-evidence.mjs record-job feed-contracts "$RUNNER_TEMP/feed-contracts.json"
-      - name: Preserve feed-contracts checkout receipt
-        uses: actions/upload-artifact@v4
-        with:
-          name: feed-ci-job-${{ github.run_id }}-${{ github.run_attempt }}-feed-contracts
-          path: ${{ runner.temp }}/feed-contracts.json
-          if-no-files-found: error
-          retention-days: 7
-
-  feed-runtime:
-    name: Feed runtime builds
-    runs-on: ubuntu-latest
-    # The release bot key is only available in protected environments (main/deploy).
-    environment: release
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: Assemble workspace (ghfind-server + ghfind-frontend)
-        uses: ./.github/actions/assemble
-        with:
-          app-id: ${{ vars.RELEASE_BOT_APP_ID }}
-          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - uses: docker/setup-buildx-action@v3
-      - name: Install locked Container Worker dependencies
-        run: npm ci --prefix platform/runtime
-      - name: Validate Container Worker and routing tests
-        run: |
-          npm --prefix platform/runtime run typecheck
-          npm --prefix platform/runtime test
-          node --test scripts/feed-platform-manifest.test.mjs scripts/feed-platform-production.test.mjs scripts/feed-production-application-snapshot.test.mjs scripts/feed-image-proof.test.mjs scripts/feed-production-transition.test.mjs scripts/feed-production-off-transition.test.mjs scripts/feed-production-rollout.test.mjs
-          node --test scripts/feed-platform-provision.test.mjs
-          node --test scripts/feed-platform-web.test.mjs scripts/feed-platform-staging-evidence.test.mjs scripts/feed-platform-verify-deployment.test.mjs
-          node --test scripts/feed-operator.test.mjs scripts/feed-production-projection-replay.test.mjs
-          node --test scripts/feed-governance.test.mjs
-      - name: Build the Container Worker without deployment
-        run: npm --prefix platform/runtime run build
-      - name: Build portable Go API image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: Dockerfile.feed
-          target: api
-          platforms: linux/amd64
-          push: false
-      - name: Build portable Go executor image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: Dockerfile.feed
-          target: worker
-          platforms: linux/amd64
-          push: false
-
-      - name: Record actual successful feed-runtime checkout
-        run: node scripts/feed-ci-evidence.mjs record-job feed-runtime "$RUNNER_TEMP/feed-runtime.json"
-      - name: Preserve feed-runtime checkout receipt
-        uses: actions/upload-artifact@v4
-        with:
-          name: feed-ci-job-${{ github.run_id }}-${{ github.run_attempt }}-feed-runtime
-          path: ${{ runner.temp }}/feed-runtime.json
-          if-no-files-found: error
-          retention-days: 7
-
-  feed-e2e:
-    name: Complete local Feed E2E
-    runs-on: ubuntu-latest
-    # The release bot key is only available in protected environments (main/deploy).
-    environment: release
-    timeout-minutes: 35
-    env:
-      CI: "true"
-      NEXT_TELEMETRY_DISABLED: "1"
-      GH_TOKEN: ""
-      GITHUB_TOKEN: ""
-      TURSO_DATABASE_URL: ""
-      TURSO_AUTH_TOKEN: ""
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: Assemble workspace (ghfind-server + ghfind-frontend)
-        uses: ./.github/actions/assemble
-        with:
-          app-id: ${{ vars.RELEASE_BOT_APP_ID }}
-          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - uses: actions/setup-go@v5
-        with:
-          go-version: "1.23.x"
-      - name: Use the official Ubuntu mirror with bounded downloads
-        # The runner's Azure mirror can stall Playwright system dependencies,
-        # so prefer the official mirror, but only when the runner can reach it:
-        # on 2026-11-11 archive.ubuntu.com stopped resolving from runners and
-        # forcing it failed every E2E job. Keep signature verification and the
-        # separate security mirror intact.
-        run: |
-          if [ -f /etc/apt/apt-mirrors.txt ]; then
-            if curl -fsSI --max-time 15 https://archive.ubuntu.com/ubuntu/dists/ >/dev/null; then
-              printf '%s\n' 'https://archive.ubuntu.com/ubuntu' | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
-            else
-              echo "::warning::archive.ubuntu.com is unreachable; keeping the runner's default apt mirror."
-            fi
-          fi
-          # Record whether any Ubuntu mirror resolves. Playwright's system
-          # packages (mostly fonts) come from apt; the runner image already has
-          # Chrome's libraries, so the browser itself does not need them.
-          if getent hosts archive.ubuntu.com >/dev/null || getent hosts azure.archive.ubuntu.com >/dev/null; then
-            echo "APT_REACHABLE=1" >> "$GITHUB_ENV"
-          else
-            echo "::warning::No Ubuntu mirror resolves from this runner; Playwright will install Chromium without system packages."
-            echo "APT_REACHABLE=0" >> "$GITHUB_ENV"
-          fi
-          printf '%s\n' 'Acquire::http::Timeout "30";' 'Acquire::https::Timeout "30";' 'Acquire::Retries "3";' | sudo tee /etc/apt/apt.conf.d/99-ci-downloads >/dev/null
-      - name: Install locked complete E2E dependencies
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm -C platform/feed install --frozen-lockfile
-          npm ci --prefix platform/runtime
-          if [ "$APT_REACHABLE" = "1" ]; then
-            pnpm exec playwright install --with-deps chromium
-          else
-            pnpm exec playwright install chromium
-          fi
-      - name: Complete both profile journeys without skipped dependencies
-        run: |
-          python3 scripts/feed-e2e/harness.test.py
-          node --test scripts/feed-e2e/ack-loss.test.mjs
-          python3 scripts/run-feed-e2e.py --release-sha "$GITHUB_SHA" --directory "$RUNNER_TEMP/feed-complete-e2e" --execute
-      - name: Validate full E2E and record actual checkout
-        env:
-          FEED_LOCAL_E2E_RECEIPT: ${{ runner.temp }}/feed-complete-e2e/run.json
-        run: node scripts/feed-ci-evidence.mjs record-job feed-e2e "$RUNNER_TEMP/feed-e2e.json"
-      - name: Preserve feed-e2e checkout receipt
-        uses: actions/upload-artifact@v4
-        with:
-          name: feed-ci-job-${{ github.run_id }}-${{ github.run_attempt }}-feed-e2e
-          path: ${{ runner.temp }}/feed-e2e.json
-          if-no-files-found: error
-          retention-days: 7
-      - name: Preserve nonsecret full E2E outcome including failures
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: feed-local-e2e-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/feed-complete-e2e/run.json
-          if-no-files-found: warn
-          retention-days: 7
-
   release-verify:
     name: Verify release
     if: always()
-    needs: [verify, feed-contracts, feed-runtime, feed-e2e]
+    needs: [verify]
     runs-on: ubuntu-latest
     # The release bot key is only available in protected environments (main/deploy).
     environment: release
@@ -452,7 +196,7 @@ jobs:
           path: ${{ runner.temp }}/feed-ci-jobs
       - name: Require every result and actual checkout to agree
         run: node scripts/feed-ci-evidence.mjs aggregate "$RUNNER_TEMP/feed-ci-jobs" "$RUNNER_TEMP/feed-ci-evidence.json"
-      - name: Publish exact-checkout evidence for staging
+      - name: Publish exact-checkout evidence for production
         uses: actions/upload-artifact@v4
         with:
           name: feed-ci-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}

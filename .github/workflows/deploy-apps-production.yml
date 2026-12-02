@@ -2,9 +2,9 @@ name: Deploy apps (production)
 
 # Deploys the Astro-migration Workers (apps/*) from every successful main CI
 # run: ghfind-coord (Durable Objects other Workers bind to, so first),
-# ghfind-web, ghfind-talent (the Workflow ghfind-api binds to), ghfind-api, then ghfind-router. Independent of the legacy/Feed
-# release (deploy-cf-production.yml): the router reaches the legacy Worker over
-# a service binding and keeps Feed there, so neither release blocks the other.
+# ghfind-web, ghfind-talent (the Workflow ghfind-api binds to), ghfind-api, then ghfind-router. Independent of the legacy
+# Web release (deploy-cf-production.yml): the router reaches the legacy Worker over
+# a service binding, so neither release blocks the other.
 #
 # The router only gets traffic once it owns the ghfind.com custom domain; until
 # then this verifies the stack on workers.dev without affecting users.
@@ -77,9 +77,8 @@ jobs:
         if: steps.current.outputs.current == 'true'
       - name: Apply approved core D1 migrations before deploying readers
         if: steps.current.outputs.current == 'true'
-        # The Astro/API Workers read the core database directly. Keep its
-        # indexes available even when the independent Feed release is delayed.
-        # Render only hash-approved files; do not apply any Feed migrations.
+        # The Astro/API Workers read the core database directly. Render only
+        # hash-approved files (ops/feed-application-schema-release.json).
         run: |
           set -euo pipefail
           release_config="$(node scripts/feed-platform-schema-release.mjs production "$RUNNER_TEMP/apps-production-schema")"
@@ -124,22 +123,6 @@ jobs:
       - name: Deploy ghfind-api
         if: steps.current.outputs.current == 'true'
         run: pnpm --filter @ghfind/api exec wrangler deploy --env production --tag "production-$RELEASE_SHA"
-      - name: Sync release-managed credentials to ghfind-api
-        if: steps.current.outputs.current == 'true'
-        # The legacy release writes these to the Web Worker on every release
-        # (feed-production-release.mjs prepare); keep the api Worker identical.
-        # Operator-held secrets (AUTH_*, GITHUB_TOKEN, LLM_*) are set once with
-        # `wrangler secret put` and are not in CI.
-        env:
-          MOSOO_API_TOKEN: ${{ secrets.MOSOO_API_TOKEN }}
-          PROJECT_ANALYSIS_RECONCILE_SECRET: ${{ secrets.PROJECT_ANALYSIS_RECONCILE_SECRET }}
-        run: |
-          set -euo pipefail
-          test -n "$MOSOO_API_TOKEN" && test -n "$PROJECT_ANALYSIS_RECONCILE_SECRET"
-          umask 077
-          node -e 'require("fs").writeFileSync(process.argv[1], JSON.stringify({MOSOO_API_TOKEN: process.env.MOSOO_API_TOKEN, PROJECT_ANALYSIS_RECONCILE_SECRET: process.env.PROJECT_ANALYSIS_RECONCILE_SECRET}))' "$RUNNER_TEMP/api-secrets.json"
-          pnpm --filter @ghfind/api exec wrangler secret bulk "$RUNNER_TEMP/api-secrets.json" --env production
-          rm -f "$RUNNER_TEMP/api-secrets.json"
       - name: Deploy ghfind-router
         if: steps.current.outputs.current == 'true'
         run: pnpm --filter @ghfind/router exec wrangler deploy --env production --tag "production-$RELEASE_SHA"

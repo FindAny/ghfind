@@ -51,7 +51,7 @@ runs:
           exit 1
         fi
         if [ -z "$COMPOSE_TOKEN" ]; then
-          echo "::error::No release bot token. RELEASE_BOT_PRIVATE_KEY exists only in the protected environments (release, Production, Feed staging, Feed staging operations), which allow main and deploy; run this job there."
+          echo "::error::No release bot token. RELEASE_BOT_PRIVATE_KEY exists only in the protected environments (release, Production), which allow main and deploy; run this job there."
           exit 1
         fi
         extra=""; [ "$ASSEMBLE_REQUIRE" = true ] && extra="--require-manifest"
