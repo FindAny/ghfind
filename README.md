@@ -17,7 +17,7 @@ An evidence-based platform to **find** great developers, **measure** where you s
 ## What you can do
 
 - **Measure.** Enter a GitHub handle to get a deterministic **0–100 score** across six dimensions, a level and rating, the risk signals behind it, and an optional AI-written report.
-- **Discover.** Browse the developer board, language/org/repo directories, project boards and the talent pool, or put two developers head to head.
+- **Discover.** Browse the developer board, language/org/repo directories and the talent pool, or put two developers head to head.
 - **Share.** Every profile has a live README badge and a light/dark developer card.
 - **Maintain.** The ghfind Review GitHub App labels new issues and PRs with the author's score band.
 - **Integrate.** The same data is available through a REST API, an MCP server, SDKs and a CLI.
