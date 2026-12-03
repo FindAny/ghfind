@@ -16,9 +16,6 @@ gh workflow run compose-release.yml -R FindAny/ghfind \
   [-f ghfind=vA.B.C] [-f ghfind_server=vD.E.F] [-f ghfind_frontend=vG.H.I] \
   [-f force=true] [-f dry_run=true]
 
-# Force a Feed runtime cutover on the next production release
-gh variable set FEED_RELEASE_MODE -R FindAny/ghfind --body always   # then delete it
-
 # Assemble a workspace locally (in a FindAny/ghfind checkout)
 .github/compose/assemble.sh [--channel main] [--ref NAME=REF] [--dir NAME=PATH] [--clean]
 
@@ -120,27 +117,9 @@ releases and `force` is off.
 - **Immediate Worker rollback.** The production workflow already rolls back
   automatically when a smoke check fails. To roll back by hand, follow "Manual
   rollback" in `docs/operations/cloudflare-deployment-runbook.md` (ghfind-server).
-  A Worker rollback does not undo D1 migrations, R2 objects or the Feed runtime.
-- **Web anchor repair.** If a failed production run left the Web paused, run
-  `Repair production web (manual)`. It rebuilds the anchor from the `deploy` head.
-
-### feed
-
-The Feed runtime (container image, runtime Worker, Feed D1 schema) is released only
-when its inputs change. `deploy-cf-production.yml` decides this in its plan job:
-
-| Plan result | Job that runs | Effect |
-| --- | --- | --- |
-| inputs equal the `feed/released` hash | `site` | Web and Workers deploy in the live Feed gateway mode. The runtime is not touched. |
-| inputs changed, no hash recorded, or `FEED_RELEASE_MODE=always` | `deploy` | Full cutover: runtime rollout, then a settle gate of about 4 minutes while Cloudflare placements move to the new image, then Web, smoke, and `feed/released` is moved to the release. |
-
-- Hashed inputs: the `Dockerfile.feed.dockerignore` allowlist plus `platform/runtime`,
-  `platform/shared`, `migrations-feed`, `ops/feed-production-manifest.json` and the
-  rollout scripts. See `scripts/feed-release-plan.mjs` in ghfind-server.
-- Inspect the recorded cutover: `git fetch origin tag feed/released && git show -s feed/released`.
-- Force a cutover: set the repository variable `FEED_RELEASE_MODE=always`, release
-  or recompose with `force=true`, then **delete the variable**.
-- Contain the Feed without a release: run `Feed production pause (containment only)`.
+  A Worker rollback does not undo D1 migrations or R2 objects.
+- **Web repair.** If a failed production run left the Web without its cache, run
+  `Repair production web (manual)`. It rebuilds the Web from the `deploy` head.
 
 ### recover
 
@@ -151,9 +130,8 @@ when its inputs change. `deploy-cf-production.yml` decides this in its plan job:
 | `Compose release` notice "no verified release" | That component has no `rel/` marker yet, so the run used `main`. Release the component. |
 | `Compose release` assembly conflict | The log names a file owned by two repositories. Fix ownership in `.github/compose/components.json` or remove the duplicate, then release again. |
 | `CI` failed on `deploy` | Nothing was deployed. Fix forward with a new release, or recompose older tags (**rollback**). |
-| Deploy failed before cutover | Production is unchanged. Re-run the workflow, or fix forward. |
+| Deploy failed before the Web deploy | Production is unchanged apart from any migrations already applied. Re-run the workflow, or fix forward. |
 | Deploy failed after smoke rollback | The previous Worker versions are active. Read the job summary, then fix forward. |
-| `container_version_or_contract_mismatch` during a Feed cutover | Placements were still on the old image. The settle gate prevents this. If it happens anyway, re-run the deploy; the next attempt waits again. |
 
 ### rotate-key
 
@@ -209,9 +187,8 @@ removes a previous assembly.
 | `RELEASE_BOT_APP_ID` | variable | all three repositories | Release bot App ID |
 | `RELEASE_BOT_PRIVATE_KEY` | secret | hub environments `release`, `Production`, `Feed staging`, `Feed staging operations`; private repositories | Mints per-job tokens: read the components, push `deploy`, dispatch composition |
 | `COMPOSE_PUBLIC_REF` | variable | private repositories (optional) | Public ref that component CI assembles against (default: latest `rel/` tag) |
-| `FEED_RELEASE_MODE` | variable | hub | `auto` (default) or `always` |
 | `CF_API_TOKEN`, `CF_ACCOUNT_ID` | secrets | hub | Cloudflare deploys |
-| `FEED_*_SECRET`, `MOSOO_API_TOKEN`, `AUTH_*` | secrets | hub environments | Feed runtime and app secrets, set as Worker secrets during deploy |
+| `AUTH_*` | Worker secrets | Cloudflare | App secrets, set once with `wrangler secret put`; the release only checks they exist |
 | `COMPOSE_TOKEN` | env (local or job) | | Token assemble.sh uses to fetch the private repositories. Falls back to your git credentials. |
 
 The production GitHub token pool used by scans is runtime data of the private
@@ -230,7 +207,6 @@ deployment. It must never appear in this repository, the SDKs or a workflow log.
 | `.github/workflows/component-{ci,release}.yml` | Reusable CI and release for the private repositories |
 | `components.manifest.json` (on `deploy` only) | Exact component commits for that deploy |
 | tags `rel/vX.Y.Z` | Verified-release markers, one set per repository |
-| tag `feed/released` | Feed input hash and release of the last successful cutover |
 
 ## EXIT STATUS
 
