@@ -55,12 +55,11 @@ FindAny/ghfind compose-release.yml:
   ─▶ push to `deploy` with the release bot App (only the App may update `deploy`)
                                                │
 FindAny/ghfind CI (push to deploy): full suite on the assembled workspace
-  (Application checks, Feed storage contracts, Feed runtime builds,
-   Complete local Feed E2E, Verify release)
+  (Application checks, Verify release)
                                                │ success
 deploy-cf-production.yml + deploy-apps-production.yml (workflow_run, branch deploy)
   ─▶ check out that exact commit, assemble with --require-manifest
-  ─▶ D1 migrations, Workers, Feed runtime, smoke, automatic rollback
+  ─▶ D1 migrations, Workers, smoke, automatic rollback
   ─▶ Cloudflare
 ```
 
@@ -72,23 +71,21 @@ deploy-cf-production.yml + deploy-apps-production.yml (workflow_run, branch depl
   the release is verified (`rel/vX.Y.Z`) but not deployed until an owner runs
   `compose-release.yml`.
 - Composition is a no-op when `deploy` already pins the latest verified releases.
-- `repair-prod-web.yml` rebuilds the paused web anchor from the `deploy` head after a failed production run.
+- `repair-prod-web.yml` rebuilds the Web from the `deploy` head after a failed production run.
 - **One CI/CD definition.** The private repositories' `ci.yml` and `release.yml` are thin
   callers of the reusable [`component-ci.yml`](../.github/workflows/component-ci.yml) and
   [`component-release.yml`](../.github/workflows/component-release.yml) here, so the
   release gate, marker tags and composition dispatch are identical in all three
   repositories.
-- Feed operations workflows (`feed-operator`, `feed-governance`, `feed-staging`, `feed-production-pause`, …) are dispatched on `main` and assemble the latest verified releases. Staging from `codex/feed-*` branches is retired: the release bot key is only available on `main` and `deploy`.
 
-### Feed releases
+### Site release
 
-The Feed runtime is released separately from the site. A plan job hashes the
-Feed inputs (image context, runtime Worker, Feed schema) and compares them with
-the last successful cutover (`feed/released` tag). When nothing changed, the site
-release deploys the Web in the live Feed gateway mode and never touches the runtime;
-otherwise the full cutover runs, after a settle gate that waits for Cloudflare
-container placements to pick up the new image. Production and apps releases are
-serialized on core D1 migrations. Operator details: [runbook.md → feed](./runbook.md#feed).
+`deploy-cf-production.yml` records the live Web version, builds the Web without
+secrets, applies the approved D1 migrations, populates the new build's cache,
+deploys, reads the deployed bindings back, smokes, and rolls back to the recorded
+version on failure; the bot deploys after it. Production and apps releases are
+serialized on D1 migrations. The portable Go Feed runtime and its separate
+cutover were retired in 2026-12 together with project evaluation.
 
 ## Pull requests
 
@@ -105,7 +102,7 @@ The deploy workflows act only on successful push CI of the `deploy` branch, and 
 
 | Credential | Where | Used for |
 | --- | --- | --- |
-| Cloudflare token, Feed and Mosoo secrets | `FindAny/ghfind` repository secrets and the `Production` / `Feed staging` environments | Deploys and Feed operations; only workflows in this repository can read them |
+| Cloudflare token | `FindAny/ghfind` repository secrets and the `Production` environment | Deploys; only workflows in this repository can read them |
 | Release bot App key (`secrets.RELEASE_BOT_PRIVATE_KEY`) | Here: only the `release` (main, deploy), `Production`, `Feed staging` and `Feed staging operations` environments, never a repository secret. Private repositories: repository secret (they are owner-only) | Short-lived tokens: read the private components for assembly, push `deploy`, dispatch composition |
 | Release bot App ID (`vars.RELEASE_BOT_APP_ID`) | Repository variable in all three repositories | Not secret |
 
