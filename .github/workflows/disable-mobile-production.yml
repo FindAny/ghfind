@@ -1,0 +1,60 @@
+name: Disable mobile (production)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  disable:
+    if: github.repository == 'FindAny/ghfind' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: Production
+    timeout-minutes: 15
+    concurrency:
+      group: production-d1-writers
+      cancel-in-progress: false
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/deploy
+          persist-credentials: false
+      - uses: ./.github/actions/assemble
+        with:
+          app-id: ${{ vars.RELEASE_BOT_APP_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+          require-manifest: true
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Require the current tested deploy commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha="$(git rev-parse HEAD)"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/deploy" --jq .object.sha)" = "$sha"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$sha&event=push" --jq '[.workflow_runs[] | select(.head_branch == "deploy" and .conclusion == "success")] | length > 0')" = true
+          echo "RELEASE_SHA=$sha" >> "$GITHUB_ENV"
+      - name: Record current versions
+        run: node .github/compose/mobile-release.mjs snapshot "$RUNNER_TEMP/mobile-before.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mobile-rollback-${{ github.run_id }}
+          path: ${{ runner.temp }}/mobile-before.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Disable mobile pages and retain published assets
+        run: |
+          node .github/compose/mobile-release.mjs router off
+          pnpm --filter @ghfind/router exec wrangler deploy --env production --tag "mobile-disabled-$RELEASE_SHA"
+          node .github/compose/mobile-release.mjs smoke off
+      - name: Record persistent setting requirement
+        run: echo 'Set Production variable GHFIND_MOBILE_MODE=off before any further release; this emergency run changes only the router.' >> "$GITHUB_STEP_SUMMARY"
