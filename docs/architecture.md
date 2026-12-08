@@ -1,6 +1,6 @@
-# Architecture: three repositories, one workspace
+# Architecture: four repositories, one workspace
 
-ghfind is developed in three repositories and deployed as one application.
+ghfind is developed in four repositories and deployed as one application.
 
 | Repository | Visibility | Owns |
 | --- | --- | --- |
@@ -8,10 +8,16 @@ ghfind is developed in three repositories and deployed as one application.
 | `FindAny/ghfind-server` | private | Everything else: `src/lib`, `src/app/api`, the Workers in `apps/{api,coord,talent,cost-monitor,router}`, Go services, `platform/`, migrations, `scripts/`, `ops/`, operator docs, and the workspace configuration (`package.json`, `pnpm-lock.yaml`, `tsconfig.json`, `wrangler.jsonc`, …). |
 | `FindAny/ghfind-frontend` | private | `apps/web`, `src/components`, `src/app/[locale]`, `src/app/globals.css`, `src/messages`, `src/i18n`, `src/hooks`, `src/config`, `packages/i18n`, `public/`, `components.json`, `design/`. |
 
+`FindAny/ghfind-mobile` is a third private component, assembled under `apps/mobile`.
+It reuses the locked workspace libraries and backend readers, builds its own
+`ghfind-mobile` Worker, and never overwrites Web source. Both UIs share the
+existing API and data; the router selects HTML and isolates mobile assets under
+`/_mobile/`. See [mobile rollout and rollback](./mobile-rollout.md).
+
 The exact ownership lives in [`.github/compose/components.json`](../.github/compose/components.json).
 The frontend still imports shared server code (`src/lib`, server-side readers used
 by Astro pages), so neither private repository builds on its own: every build
-assembles all three.
+assembles all four.
 
 ## Assembly
 
@@ -22,6 +28,7 @@ this repository and copies the private components on top:
   replace this repository's copies only if they are listed in `replaces`
   (`README.md`, `AGENTS.md`, `package.json`, `pnpm-lock.yaml`, `go.mod`, …).
 - `ghfind-frontend`: its `paths`.
+- `ghfind-mobile`: every tracked file except `.github/`, below `apps/mobile/`.
 - Any other file that already exists is a conflict, and assembly fails.
 
 Which version of each component is used:
@@ -33,7 +40,7 @@ Which version of each component is used:
 | Local development | `--dir name=../path` for local checkouts, `--ref name=tag` to pin, `--channel main` for default branches |
 
 Private repositories are fetched with a GitHub App installation token
-(`COMPOSE_TOKEN`), minted per job with read-only Contents access to the two
+(`COMPOSE_TOKEN`), minted per job with read-only Contents access to the three
 private repositories. Overlaid files are listed in `.git/info/exclude`, so they
 never show up as changes and can never be committed by accident.
 
@@ -49,7 +56,7 @@ any repository:  merge to main ─▶ CI green ─▶ tag vX.Y.Z
                          (event-driven only: retried, then the release fails loudly)
                                                │
 FindAny/ghfind compose-release.yml:
-  latest verified ghfind + ghfind-server + ghfind-frontend
+  latest verified ghfind + ghfind-server + ghfind-frontend + ghfind-mobile
   ─▶ assemble once to prove the combination has no conflicts
   ─▶ commit = ghfind release tree + components.manifest.json   (no private code)
   ─▶ push to `deploy` with the release bot App (only the App may update `deploy`)
@@ -75,7 +82,7 @@ deploy-cf-production.yml + deploy-apps-production.yml (workflow_run, branch depl
 - **One CI/CD definition.** The private repositories' `ci.yml` and `release.yml` are thin
   callers of the reusable [`component-ci.yml`](../.github/workflows/component-ci.yml) and
   [`component-release.yml`](../.github/workflows/component-release.yml) here, so the
-  release gate, marker tags and composition dispatch are identical in all three
+  release gate, marker tags and composition dispatch are identical in all four
   repositories.
 
 ### Site release
@@ -104,7 +111,7 @@ The deploy workflows act only on successful push CI of the `deploy` branch, and 
 | --- | --- | --- |
 | Cloudflare token | `FindAny/ghfind` repository secrets and the `Production` environment | Deploys; only workflows in this repository can read them |
 | Release bot App key (`secrets.RELEASE_BOT_PRIVATE_KEY`) | Here: only the `release` (main, deploy), `Production`, `Feed staging` and `Feed staging operations` environments, never a repository secret. Private repositories: repository secret (they are owner-only) | Short-lived tokens: read the private components for assembly, push `deploy`, dispatch composition |
-| Release bot App ID (`vars.RELEASE_BOT_APP_ID`) | Repository variable in all three repositories | Not secret |
+| Release bot App ID (`vars.RELEASE_BOT_APP_ID`) | Repository variable in all four repositories | Not secret |
 
 The App is owned by FindAny. Only organization owners can manage, re-key or debug
 it (no App managers are configured). Because its key exists only in environments

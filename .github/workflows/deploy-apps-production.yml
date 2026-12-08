@@ -18,6 +18,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   deploy:
@@ -38,6 +39,8 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+      MOBILE_MODE: ${{ vars.GHFIND_MOBILE_MODE || 'off' }}
+      PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.PUBLIC_TURNSTILE_SITE_KEY }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -71,10 +74,32 @@ jobs:
             echo "current=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$RELEASE_SHA&event=push" --jq '[.workflow_runs[] | select(.head_branch == "deploy" and .conclusion == "success")] | length > 0')" = true
           echo "current=true" >> "$GITHUB_OUTPUT"
           test "$CLOUDFLARE_ACCOUNT_ID" = "8f19bebe359e4ec1a24c68c5f49c1584"
       - run: pnpm install --frozen-lockfile
         if: steps.current.outputs.current == 'true'
+      - name: Record rollback versions before any production mutation
+        if: steps.current.outputs.current == 'true'
+        run: node .github/compose/mobile-release.mjs snapshot "$RUNNER_TEMP/mobile-before.json"
+      - name: Preserve rollback record
+        if: steps.current.outputs.current == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-rollback-${{ github.run_id }}
+          path: ${{ runner.temp }}/mobile-before.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Prepare mobile runtime
+        if: steps.current.outputs.current == 'true'
+        run: node .github/compose/mobile-release.mjs mobile-runtime
+      - name: Build mobile before changing production
+        if: steps.current.outputs.current == 'true'
+        working-directory: apps/mobile
+        env:
+          GHFIND_WORKSPACE: ${{ github.workspace }}
+          GHFIND_MOBILE_PRODUCTION: '1'
+        run: pnpm build
       - name: Apply approved core D1 migrations before deploying readers
         if: steps.current.outputs.current == 'true'
         # The Astro/API Workers read the core database directly. Render only
@@ -123,6 +148,13 @@ jobs:
       - name: Deploy ghfind-api
         if: steps.current.outputs.current == 'true'
         run: pnpm --filter @ghfind/api exec wrangler deploy --env production --tag "production-$RELEASE_SHA"
+      - name: Deploy mobile before adding its service binding
+        if: steps.current.outputs.current == 'true'
+        working-directory: apps/mobile/apps/web
+        run: pnpm exec wrangler deploy --config dist/server/wrangler.json --tag "production-$RELEASE_SHA"
+      - name: Prepare disabled mobile routing
+        if: steps.current.outputs.current == 'true'
+        run: node .github/compose/mobile-release.mjs router off
       - name: Deploy ghfind-router
         if: steps.current.outputs.current == 'true'
         run: pnpm --filter @ghfind/router exec wrangler deploy --env production --tag "production-$RELEASE_SHA"
@@ -149,3 +181,20 @@ jobs:
           check /index.md api
           check /robots.txt api
           check /favicon.ico web
+
+      - name: Activate mobile preference routing
+        id: mobile_activate
+        if: steps.current.outputs.current == 'true'
+        run: |
+          node .github/compose/mobile-release.mjs router "$MOBILE_MODE"
+          pnpm --filter @ghfind/router exec wrangler deploy --env production --tag "production-$RELEASE_SHA"
+      - name: Verify same-domain mobile routing
+        id: mobile_smoke
+        if: steps.current.outputs.current == 'true'
+        run: node .github/compose/mobile-release.mjs smoke "$MOBILE_MODE"
+      - name: Disable mobile routing if activation or smoke fails
+        if: steps.current.outputs.current == 'true' && failure() && (steps.mobile_activate.outcome == 'failure' || steps.mobile_smoke.outcome == 'failure')
+        run: |
+          node .github/compose/mobile-release.mjs router off
+          pnpm --filter @ghfind/router exec wrangler deploy --env production --tag "mobile-disabled-$RELEASE_SHA"
+          node .github/compose/mobile-release.mjs smoke off

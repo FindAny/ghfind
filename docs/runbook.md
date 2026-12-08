@@ -2,25 +2,28 @@
 
 ## NAME
 
-ghfind-release — release, compose, deploy, roll back and recover the three-repository
+ghfind-release — release, compose, deploy, roll back and recover the four-repository
 ghfind application.
+
+Mobile bootstrap, scope checks, same-domain smoke and emergency rollback:
+[mobile-rollout.md](./mobile-rollout.md).
 
 ## SYNOPSIS
 
 ```sh
-# Release a component (in FindAny/ghfind, ghfind-server or ghfind-frontend)
+# Release a component (in FindAny/ghfind, ghfind-server, ghfind-frontend or ghfind-mobile)
 git switch main && git pull && git tag vX.Y.Z && git push origin vX.Y.Z
 
 # Compose by hand (pin, recompose, preview)
 gh workflow run compose-release.yml -R FindAny/ghfind \
   [-f ghfind=vA.B.C] [-f ghfind_server=vD.E.F] [-f ghfind_frontend=vG.H.I] \
-  [-f force=true] [-f dry_run=true]
+  [-f ghfind_mobile=vJ.K.L] [-f force=true] [-f dry_run=true]
 
 # Assemble a workspace locally (in a FindAny/ghfind checkout)
 .github/compose/assemble.sh [--channel main] [--ref NAME=REF] [--dir NAME=PATH] [--clean]
 
 # Follow a release to production, then check the live site (read-only)
-.github/compose/release-status.sh [--wait] ghfind|ghfind-server|ghfind-frontend vX.Y.Z
+.github/compose/release-status.sh [--wait] ghfind|ghfind-server|ghfind-frontend|ghfind-mobile vX.Y.Z
 .github/compose/probe.sh [https://origin]
 
 # Query a production D1 database (read-only; needs wrangler login)
@@ -29,7 +32,7 @@ gh workflow run compose-release.yml -R FindAny/ghfind \
 
 ## DESCRIPTION
 
-ghfind is three repositories deployed as one application. The design is in
+ghfind is four repositories deployed as one application. The design is in
 [architecture.md](./architecture.md); this page covers only the procedures.
 
 | Repository | Visibility | Release workflow | CI workflow |
@@ -37,6 +40,7 @@ ghfind is three repositories deployed as one application. The design is in
 | `FindAny/ghfind` | public, deploy hub | `release.yml` | `scoring.yml` (PRs), `ci.yml` (main, deploy) |
 | `FindAny/ghfind-server` | private | `release.yml` (calls the hub's `component-release.yml`) | `ci.yml` (calls the hub's `component-ci.yml`) |
 | `FindAny/ghfind-frontend` | private | same | same |
+| `FindAny/ghfind-mobile` | private | same | same |
 
 The release path is event-driven. Nothing polls:
 
@@ -148,6 +152,7 @@ managed and re-keyed only by organization owners.
    done
    gh secret set RELEASE_BOT_PRIVATE_KEY -R FindAny/ghfind-server < "$K"
    gh secret set RELEASE_BOT_PRIVATE_KEY -R FindAny/ghfind-frontend < "$K"
+   gh secret set RELEASE_BOT_PRIVATE_KEY -R FindAny/ghfind-mobile < "$K"
    rm -P "$K"
    ```
 3. Run `Compose release` with `dry_run=true` to prove the new key works. Then delete
@@ -173,7 +178,7 @@ git clone git@github.com:FindAny/ghfind.git && cd ghfind
 .github/compose/assemble.sh --channel main          # needs read access to the private repos
 pnpm install
 # Work on a component from a local checkout instead of a fetched copy:
-.github/compose/assemble.sh --clean --dir ghfind-server=../ghfind-server --dir ghfind-frontend=../ghfind-frontend
+.github/compose/assemble.sh --clean --dir ghfind-server=../ghfind-server --dir ghfind-frontend=../ghfind-frontend --dir ghfind-mobile=../ghfind-mobile
 ```
 
 Overlaid files are listed in `.git/info/exclude`, so `git status` shows only public
@@ -184,7 +189,7 @@ removes a previous assembly.
 
 | Name | Kind | Where | Purpose |
 | --- | --- | --- | --- |
-| `RELEASE_BOT_APP_ID` | variable | all three repositories | Release bot App ID |
+| `RELEASE_BOT_APP_ID` | variable | all four repositories | Release bot App ID |
 | `RELEASE_BOT_PRIVATE_KEY` | secret | hub environments `release`, `Production`, `Feed staging`, `Feed staging operations`; private repositories | Mints per-job tokens: read the components, push `deploy`, dispatch composition |
 | `COMPOSE_PUBLIC_REF` | variable | private repositories (optional) | Public ref that component CI assembles against (default: latest `rel/` tag) |
 | `CF_API_TOKEN`, `CF_ACCOUNT_ID` | secrets | hub | Cloudflare deploys |

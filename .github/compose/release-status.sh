@@ -15,7 +15,7 @@ set -euo pipefail
 wait=0
 [ "${1:-}" = --wait ] && { wait=1; shift; }
 repo=${1:-}; tag=${2:-}
-case "$repo" in ghfind|ghfind-server|ghfind-frontend) ;; *) echo "usage: $0 [--wait] ghfind|ghfind-server|ghfind-frontend vX.Y.Z" >&2; exit 64 ;; esac
+case "$repo" in ghfind|ghfind-server|ghfind-frontend|ghfind-mobile) ;; *) echo "usage: $0 [--wait] ghfind|ghfind-server|ghfind-frontend|ghfind-mobile vX.Y.Z" >&2; exit 64 ;; esac
 [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "release-status: tag must look like v1.2.3" >&2; exit 64; }
 hub=FindAny/ghfind
 

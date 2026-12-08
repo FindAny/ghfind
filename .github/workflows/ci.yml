@@ -75,6 +75,9 @@ jobs:
         # The public read history pins a ghfind-server commit, so its ancestry proof
         # (--skip-history-ancestry here) also runs there.
         run: pnpm versions:check --skip-history-ancestry
+      - name: Verify mobile release tooling
+        run: node --test .github/compose/mobile-release.node-test.mjs .github/compose/assemble.node-test.mjs
+
       - name: Verify exact-checkout evidence rejection cases
         run: node --test scripts/feed-ci-evidence.test.mjs scripts/check-cf-release-workflow.test.mjs scripts/feed-github-protection.test.mjs
 
@@ -154,6 +157,13 @@ jobs:
           pnpm --filter @ghfind/coord exec wrangler deploy --dry-run --env production --outdir "$RUNNER_TEMP/ghfind-coord-dist"
           pnpm --filter @ghfind/talent typecheck
           pnpm --filter @ghfind/talent exec wrangler deploy --dry-run --env production --outdir "$RUNNER_TEMP/ghfind-talent-dist"
+
+      - name: Check mobile production build
+        working-directory: apps/mobile
+        env:
+          GHFIND_WORKSPACE: ${{ github.workspace }}
+          GHFIND_MOBILE_PRODUCTION: '1'
+        run: pnpm check
 
       - name: Record actual successful verify checkout
         run: node scripts/feed-ci-evidence.mjs record-job verify "$RUNNER_TEMP/verify.json"
