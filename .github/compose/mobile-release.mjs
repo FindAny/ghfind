@@ -89,6 +89,21 @@ export async function smoke(base, value, fetcher = fetch) {
   console.log(`Smoke passed: default Web, selected ${selected}, session API and resource routing.`);
 }
 
+/** A router deploy reaches every edge within seconds, not instantly; the
+ * first v1.0.9 smoke ran <1s after activation and hit the previous mode.
+ * Retry the full smoke so only a persistent failure triggers rollback. */
+export async function smokeAfterPropagation(base, value, fetcher = fetch, { attempts = 6, delayMs = 10000, wait = ms => new Promise(r => setTimeout(r, ms)) } = {}) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await smoke(base, value, fetcher);
+    } catch (error) {
+      if (attempt >= attempts) throw error;
+      console.log(`Smoke attempt ${attempt}/${attempts} failed (${error.message}); waiting for propagation`);
+      await wait(delayMs);
+    }
+  }
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const [command, arg] = process.argv.slice(2);
   if (command === 'snapshot') await snapshot(arg);
@@ -96,6 +111,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   else if (command === 'router') {
     const path = 'apps/router/wrangler.jsonc';
     writeConfig(path, configureRouter(readConfig(path), arg));
-  } else if (command === 'smoke') await smoke('https://ghfind.com', arg);
+  } else if (command === 'smoke') await smokeAfterPropagation('https://ghfind.com', arg);
   else throw Error('Use snapshot <path>, mobile-runtime, router <mode>, or smoke <mode>');
 }
