@@ -34,6 +34,10 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+if [ "$require_manifest" = 1 ] && [ -f "$state/paths.txt" ]; then
+  echo "assemble: production requires a fresh checkout, not an existing local overlay" >&2; exit 1
+fi
+
 if [ -f "$state/paths.txt" ]; then
   if [ "$clean" = 1 ]; then
     while IFS= read -r rel; do rm -rf "${root:?}/$rel"; done < "$state/paths.txt"
@@ -85,6 +89,16 @@ resolved="[]"
 for i in $(seq 0 $(($(jq '.components | length' "$config") - 1))); do
   c="$(jq -c ".components[$i]" "$config")"
   name="$(jq -r .name <<<"$c")"; repo="$(jq -r .repository <<<"$c")"
+  destination="$(jq -r '.destination // ""' <<<"$c")"
+  if [ -n "$destination" ] && ! [[ "$destination" =~ ^[a-zA-Z0-9_-]+(/[a-zA-Z0-9_-]+)*$ ]]; then
+    echo "assemble: unsafe destination for $name" >&2; exit 1
+  fi
+  prefix="${destination:+$destination/}"
+  if [ "$require_manifest" = 1 ]; then
+    pin="$(jq -r --arg n "$name" '.[$n] // ""' <<<"$pinned")"
+    [[ "$pin" =~ ^[a-f0-9]{40}$ ]] || { echo "assemble: missing exact manifest pin for $name" >&2; exit 1; }
+    [ -z "${dirs[$name]:-}${refs[$name]:-}" ] || { echo "assemble: production pins cannot be overridden" >&2; exit 1; }
+  fi
   src="${dirs[$name]:-}"
   if [ -n "$src" ]; then
     src="$(cd "$src" && pwd)"; ref="local"; sha="$(git -C "$src" rev-parse HEAD 2>/dev/null || echo unknown)"
@@ -110,14 +124,17 @@ for i in $(seq 0 $(($(jq '.components | length' "$config") - 1))); do
     done < <(jq -r '.paths[]' <<<"$c")
   fi
   mapfile -t replaces < <(jq -r '.replaces // [] | .[]' <<<"$c")
-  for f in "${files[@]}"; do
+  for source_file in "${files[@]}"; do
+    f="$prefix$source_file"
     if [ -e "$root/$f" ] || tracked_in_root "$f"; then
       if printf '%s\n' "${replaces[@]}" | grep -qxF "$f"; then echo "$f" >> "$state/replaced.txt"
       else echo "assemble: $name contains $f, which the workspace root already has (not in replaces)" >&2; exit 1; fi
     fi
   done
-  printf '%s\0' "${files[@]}" | (cd "$src" && tar --null -T - -cf -) | (cd "$root" && tar -xf -)
-  for f in "${files[@]}"; do
+  mkdir -p "$root/${destination:-.}"
+  printf '%s\0' "${files[@]}" | (cd "$src" && tar --null -T - -cf -) | (cd "$root/${destination:-.}" && tar -xf -)
+  for source_file in "${files[@]}"; do
+    f="$prefix$source_file"
     top="${f%%/*}"
     if ! grep -qxF "$f" "$state/replaced.txt"; then
       if [ "$top" = "$f" ]; then entry="$f"; elif tracked_in_root "$top" || gitq -C "$root" ls-files -- "$top" | grep -q .; then entry="$f"; else entry="$top"; fi

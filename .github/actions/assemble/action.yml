@@ -1,7 +1,7 @@
 name: Assemble ghfind workspace
 description: >-
-  Overlay the private components (ghfind-server, ghfind-frontend) onto this
-  FindAny/ghfind checkout so the three-repository workspace builds as one. On a
+  Overlay the private components (ghfind-server, ghfind-frontend, ghfind-mobile) onto this
+  FindAny/ghfind checkout so the four-repository workspace builds as one. On a
   deploy-branch commit the exact commits pinned in components.manifest.json are used.
 inputs:
   app-id:
@@ -9,7 +9,7 @@ inputs:
     required: false
     default: ""
   private-key:
-    description: ghfind release bot private key (secrets.RELEASE_BOT_PRIVATE_KEY). Only used to mint a read-only token for the two private repositories.
+    description: ghfind release bot private key (secrets.RELEASE_BOT_PRIVATE_KEY). Only used to mint a read-only token for the three private repositories.
     required: false
     default: ""
   channel:
@@ -35,7 +35,7 @@ runs:
         app-id: ${{ inputs.app-id }}
         private-key: ${{ inputs.private-key }}
         owner: FindAny
-        repositories: ghfind-server,ghfind-frontend
+        repositories: ghfind-server,ghfind-frontend,ghfind-mobile
         permission-contents: read
     - name: Assemble workspace
       shell: bash

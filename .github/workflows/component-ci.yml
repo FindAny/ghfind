@@ -1,6 +1,6 @@
 name: Component CI
 
-# Reusable CI for the private components (ghfind-server, ghfind-frontend). The
+# Reusable CI for the private components (ghfind-server, ghfind-frontend, ghfind-mobile). The
 # caller's checkout is assembled into the workspace rooted at FindAny/ghfind (latest
 # verified release), together with the other component's latest verified release,
 # and checked as a whole. Kept to one job: private Actions minutes are limited, and
@@ -16,7 +16,7 @@ on:
   workflow_call:
     inputs:
       component:
-        description: ghfind-server or ghfind-frontend (the caller).
+        description: ghfind-server, ghfind-frontend or ghfind-mobile (the caller).
         required: true
         type: string
       app-id:
@@ -44,7 +44,7 @@ jobs:
     steps:
       - name: Validate the caller
         run: |
-          case "$COMPONENT" in ghfind-server) other=ghfind-frontend ;; ghfind-frontend) other=ghfind-server ;; *) echo "::error::unknown component $COMPONENT"; exit 1 ;; esac
+          case "$COMPONENT" in ghfind-server) other=ghfind-frontend,ghfind-mobile ;; ghfind-frontend) other=ghfind-server,ghfind-mobile ;; ghfind-mobile) other=ghfind-server,ghfind-frontend ;; *) echo "::error::unknown component $COMPONENT"; exit 1 ;; esac
           test "$GITHUB_REPOSITORY" = "FindAny/$COMPONENT" || { echo "::error::$GITHUB_REPOSITORY is not FindAny/$COMPONENT"; exit 1; }
           echo "OTHER=$other" >> "$GITHUB_ENV"
       - name: Mint a read-only token for the other component
@@ -139,3 +139,11 @@ jobs:
         if: inputs.component == 'ghfind-frontend'
         working-directory: workspace
         run: pnpm --filter @ghfind/web build
+
+      - name: Check mobile production build
+        if: inputs.component == 'ghfind-mobile'
+        working-directory: workspace/apps/mobile
+        env:
+          GHFIND_WORKSPACE: ${{ github.workspace }}/workspace
+          GHFIND_MOBILE_PRODUCTION: '1'
+        run: pnpm check
