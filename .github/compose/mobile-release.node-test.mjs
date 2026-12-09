@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ACCOUNT, configureRouter, mode, smoke } from './mobile-release.mjs';
+import { ACCOUNT, configureRouter, mode, smoke, smokeAfterPropagation } from './mobile-release.mjs';
 
 test('router rollout fails closed and preserves every existing service and variable', () => {
   const config = { account_id: ACCOUNT, env: { production: { name: 'ghfind-router', services: [{ binding: 'API', service: 'ghfind-api' }], vars: { ROUTER_FORCE_LEGACY: '0' } } } };
@@ -45,4 +45,17 @@ test('smoke rejects mixed assets, failed JS, cacheable HTML and changed API rout
   for (const options of [{ mixed: true }, { assetStatus: 404 }, { cacheable: true }, { apiOrigin: 'mobile' }]) {
     await assert.rejects(smoke('https://ghfind.com', 'opt-in', server(options)));
   }
+});
+
+test('smoke waits out router propagation but still fails a persistent error', async () => {
+  const instant = { delayMs: 0, wait: async () => {} };
+  // The first requests reach an edge that still runs the previous (off) router.
+  let stale = 2;
+  const healthy = server();
+  const propagating = async (url, init) => {
+    if (stale > 0 && url.pathname === '/en' && !init.headers.cookie) { stale--; return new Response('<p></p>', { headers: { 'x-ghfind-origin': 'web', 'cache-control': 'public, s-maxage=3600' } }); }
+    return healthy(url, init);
+  };
+  await smokeAfterPropagation('https://ghfind.com', 'opt-in', propagating, instant);
+  await assert.rejects(smokeAfterPropagation('https://ghfind.com', 'opt-in', server({ cacheable: true }), { ...instant, attempts: 3 }), /cacheable/);
 });
