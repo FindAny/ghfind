@@ -14,20 +14,29 @@ test('router rollout fails closed and preserves every existing service and varia
   assert.equal(second.env.production.vars.MOBILE_MODE, 'off');
 });
 
-function server({ mode = 'opt-in', fallback = false, mixed = false, cacheable = false, assetStatus = 200, apiOrigin = 'api' } = {}) {
+function server({ mode = 'opt-in', fallback = false, mixed = false, cacheable = false, assetStatus = 200, apiOrigin = 'api', islands = false } = {}) {
   return async (url, init) => {
     const path = url.pathname;
     if (url.searchParams.has('frontend')) return new Response(null, { status: 303, headers: { location: 'https://ghfind.com/en?rollout=check', 'set-cookie': 'ghfind_frontend=mobile; Path=/' } });
     if (path === '/api/me') return Response.json({ user: null, oauth: true }, { headers: { 'x-ghfind-origin': apiOrigin } });
     if (path.startsWith('/_mobile/')) return new Response('export {}', { status: assetStatus, headers: { 'x-ghfind-origin': 'mobile', 'content-type': 'text/javascript' } });
     const mobile = mode === 'opt-in' && init.headers.cookie.includes('=mobile') && !fallback;
-    return new Response(`<script src="/${mixed ? '_astro' : '_mobile'}/test.js"></script>`, { headers: { 'x-ghfind-origin': mobile ? 'mobile' : 'web', 'cache-control': cacheable ? 'public' : 'private, no-store' } });
+    const prefix = mixed ? '_astro' : '_mobile';
+    const body = islands
+      ? `<astro-island component-url="/${prefix}/SearchIsland.js" renderer-url="/${prefix}/client.js"></astro-island>`
+      : `<script src="/${prefix}/test.js"></script>`;
+    return new Response(body, { headers: { 'x-ghfind-origin': mobile ? 'mobile' : 'web', 'cache-control': cacheable ? 'public' : 'private, no-store' } });
   };
 }
 
 test('live smoke validates opt-in and disabled states', async () => {
   await smoke('https://ghfind.com', 'opt-in', server());
   await smoke('https://ghfind.com', 'off', server({ mode: 'off' }));
+});
+test('smoke accepts island-only mobile pages and still rejects mixed islands', async () => {
+  // Production mobile HTML (v0.1.0) has no <script src>; its JS is only in island attributes.
+  await smoke('https://ghfind.com', 'opt-in', server({ islands: true }));
+  await assert.rejects(smoke('https://ghfind.com', 'opt-in', server({ islands: true, mixed: true })), /namespace/);
 });
 test('a successful desktop fallback must not mask a broken mobile release', async () => {
   await assert.rejects(smoke('https://ghfind.com', 'opt-in', server({ fallback: true })), /Page route/);

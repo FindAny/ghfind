@@ -73,7 +73,8 @@ export async function smoke(base, value, fetcher = fetch) {
     if (value !== 'off' && !response.headers.get('cache-control')?.includes('no-store')) throw Error('Variant HTML is cacheable');
     const html = await response.text();
     if (expected === 'mobile') {
-      const asset = html.match(/(?:src|href)="(\/_mobile\/[^"?]+\.js)(?:\?[^"]*)?"/)?.[1];
+      // Astro islands reference their JS through component-url/renderer-url, not src.
+      const asset = html.match(/(?:src|href|component-url|renderer-url)="(\/_mobile\/[^"?]+\.js)(?:\?[^"]*)?"/)?.[1];
       if (!asset || html.includes('/_astro/')) throw Error('Mobile asset namespace missing or mixed');
       const file = await get(asset, 'ghfind_frontend=web');
       if (file.status !== 200 || file.headers.get('x-ghfind-origin') !== 'mobile' || !/javascript/.test(file.headers.get('content-type') ?? '')) throw Error('Mobile JS asset failed');
