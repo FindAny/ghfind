@@ -76,21 +76,25 @@ Full reference: **[ghfind.com/docs](https://ghfind.com/docs)**.
 
 ## This repository
 
-ghfind is built from three repositories. This one is public:
+ghfind is built from four repositories. This public checkout provides the
+scoring engine and client tools. Running the hosted application from source
+requires access to the private repositories below.
 
 | Repository | Visibility | What it holds |
 | --- | --- | --- |
 | **`FindAny/ghfind`** (this) | public | The scoring module ([`scoring/`](./scoring)), the JS and Python SDKs ([`packages/`](./packages)), the Go CLI ([`cmd/ghfind`](./cmd/ghfind)), agent skills, and every CI/CD and deploy workflow |
 | `FindAny/ghfind-server` | private | API, GitHub collection, storage, Feed, Workers and the workspace configuration |
 | `FindAny/ghfind-frontend` | private | Astro site, React components, messages and assets |
+| `FindAny/ghfind-mobile` | private | Mobile web app, assembled under `apps/mobile` |
 
-- **What you can verify.** Every production score is computed by the code in
-  [`scoring/`](./scoring). The [`deploy`](https://github.com/FindAny/ghfind/tree/deploy)
+- **What you can verify.** Use the public [`scoring/`](./scoring) code to
+  recompute a score from its published metrics. GitHub data collection runs in
+  the private server. The [`deploy`](https://github.com/FindAny/ghfind/tree/deploy)
   branch records each production release: its `components.manifest.json` names the
   exact `ghfind` release (and so the scoring code) that is live, next to the commits
   of the private components.
 - **How it ships.** Each repository publishes `vX.Y.Z` releases. The latest verified
-  release of all three is assembled into one workspace and deployed to Cloudflare
+  release of each component is assembled into one workspace and deployed to Cloudflare
   from this repository. Design: [docs/architecture.md](./docs/architecture.md);
   procedures: [docs/runbook.md](./docs/runbook.md); Chinese deployment overview:
   [docs/deployment.zh.md](./docs/deployment.zh.md).
@@ -146,9 +150,8 @@ ranking data.
 
 ## License
 
-[GNU AGPL-3.0](./LICENSE). You may use, modify and self-host this project; if you
-offer a modified version as a network service, AGPL requires you to publish your
-modifications under the same license. The scoring formula began as a port of the
+[GNU AGPL-3.0](./LICENSE) covers the code in this public repository. The scoring
+formula began as a port of the
 open-source Claude skill `github-account-value` and has since evolved here in
 [`scoring/`](./scoring), which is now its source of truth.
 
