@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -16,6 +17,8 @@ import (
 const roastMetaHeader = "X-Roast-Meta"
 const streamFramePrefix = "\x1f"
 const githubAPI = "https://api.github.com"
+const scanJobTimeout = 180 * time.Second
+const scanJobPollInterval = 5 * time.Second
 
 type HTTPDoer interface {
 	Do(req *http.Request) (*http.Response, error)
@@ -63,11 +66,84 @@ func (c Client) Scan(ctx context.Context, username string) (map[string]any, erro
 	if c.TurnstileToken != "" {
 		body["turnstileToken"] = c.TurnstileToken
 	}
-	var result map[string]any
-	if err := c.postJSON(ctx, "/api/scan", body, &result); err != nil {
+	res, err := c.post(ctx, "/api/scan", body)
+	if err != nil {
 		return nil, err
 	}
-	return result, nil
+	if res.StatusCode != http.StatusAccepted {
+		var result map[string]any
+		if err := decodeJSONResponse(res, &result); err != nil {
+			return nil, err
+		}
+		return result, nil
+	}
+	location, err := res.Location()
+	res.Body.Close()
+	if err != nil {
+		return nil, APIError{Status: res.StatusCode, Code: "scan_status_missing"}
+	}
+	jobCtx, cancel := context.WithTimeout(ctx, scanJobTimeout)
+	defer cancel()
+	result, err := c.pollScanJob(jobCtx, location.String())
+	if err != nil && jobCtx.Err() == context.DeadlineExceeded && ctx.Err() == nil {
+		return nil, APIError{Status: http.StatusAccepted, Code: "scan_timeout"}
+	}
+	return result, err
+}
+
+func (c Client) pollScanJob(ctx context.Context, location string) (map[string]any, error) {
+	for {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, location, nil)
+		if err != nil {
+			return nil, err
+		}
+		// The job status endpoint is public. The API key belongs on the scan POST.
+		res, err := c.http().Do(req)
+		if err != nil {
+			return nil, err
+		}
+		data, err := io.ReadAll(res.Body)
+		res.Body.Close()
+		if err != nil {
+			return nil, err
+		}
+		if res.StatusCode < 200 || res.StatusCode >= 300 {
+			return nil, parseAPIError(res.StatusCode, data)
+		}
+		if res.StatusCode != http.StatusAccepted {
+			var payload map[string]any
+			if err := json.Unmarshal(data, &payload); err != nil {
+				return nil, err
+			}
+			status, _ := payload["status"].(map[string]any)
+			if status["state"] == "failed" {
+				code, _ := status["error"].(string)
+				if code == "" {
+					code = "scan_failed"
+				}
+				return nil, APIError{Status: res.StatusCode, Code: code, Body: string(data)}
+			}
+			if result, ok := payload["result"].(map[string]any); ok && result["metrics"] != nil && result["scoring"] != nil {
+				return result, nil
+			}
+			if payload["metrics"] != nil && payload["scoring"] != nil {
+				return payload, nil
+			}
+			return nil, APIError{Status: res.StatusCode, Code: "scan_status_unavailable", Body: string(data)}
+		}
+
+		delay := scanJobPollInterval
+		if seconds, err := strconv.Atoi(res.Header.Get("Retry-After")); err == nil && seconds > 0 {
+			delay = time.Duration(min(seconds, 30)) * time.Second
+		}
+		timer := time.NewTimer(delay)
+		select {
+		case <-timer.C:
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, ctx.Err()
+		}
+	}
 }
 
 func (c Client) Scored(ctx context.Context, username string) (map[string]any, error) {
@@ -202,22 +278,30 @@ func (c Client) getJSON(ctx context.Context, path string, query url.Values) (map
 }
 
 func (c Client) postJSON(ctx context.Context, path string, body any, out any) error {
-	reqBody, err := json.Marshal(body)
+	res, err := c.post(ctx, path, body)
 	if err != nil {
 		return err
 	}
+	return decodeJSONResponse(res, out)
+}
+
+func (c Client) post(ctx context.Context, path string, body any) (*http.Response, error) {
+	reqBody, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.Host+path, bytes.NewReader(reqBody))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if c.APIKey != "" {
 		req.Header.Set("Authorization", "Bearer "+c.APIKey)
 	}
-	res, err := c.http().Do(req)
-	if err != nil {
-		return err
-	}
+	return c.http().Do(req)
+}
+
+func decodeJSONResponse(res *http.Response, out any) error {
 	defer res.Body.Close()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return readAPIError(res)
@@ -234,6 +318,10 @@ func (c Client) http() HTTPDoer {
 
 func readAPIError(res *http.Response) error {
 	data, _ := io.ReadAll(res.Body)
+	return parseAPIError(res.StatusCode, data)
+}
+
+func parseAPIError(status int, data []byte) APIError {
 	var payload map[string]any
 	code := ""
 	if json.Unmarshal(data, &payload) == nil {
@@ -241,7 +329,7 @@ func readAPIError(res *http.Response) error {
 			code = value
 		}
 	}
-	return APIError{Status: res.StatusCode, Code: code, Body: string(data)}
+	return APIError{Status: status, Code: code, Body: string(data)}
 }
 
 func parseRoastHTTPResponse(res *http.Response) (RoastResult, error) {
