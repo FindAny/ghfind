@@ -132,6 +132,34 @@ jobs:
         if: steps.current.outputs.current == 'true'
         timeout-minutes: 15
         run: node scripts/site-production-release.mjs build
+      - name: Refuse to change production while the core D1 is near its 10 GB cap
+        if: steps.current.outputs.current == 'true'
+        # D1 rejects every write and migration at 10 GB (2026-12-09). Warn at
+        # 8 GB; fail at 9 GB unless an owner sets the repository variable
+        # D1_SIZE_GATE_OVERRIDE=1 (for example to ship the cleanup itself).
+        env:
+          D1_SIZE_GATE_OVERRIDE: ${{ vars.D1_SIZE_GATE_OVERRIDE }}
+        run: |
+          set -euo pipefail
+          size=""
+          for attempt in 1 2 3; do
+            size="$(pnpm exec wrangler d1 info ghfind --json | jq -r '.database_size' || true)"
+            [[ "$size" =~ ^[0-9]+$ ]] && break
+            sleep 10
+          done
+          [[ "$size" =~ ^[0-9]+$ ]] || { echo "::error::could not read the core D1 size"; exit 1; }
+          gb="$(awk -v s="$size" 'BEGIN { printf "%.2f", s / 1e9 }')"
+          echo "Core D1 size: ${gb} GB of 10 GB" >> "$GITHUB_STEP_SUMMARY"
+          if (( size >= 9000000000 )); then
+            if [ "${D1_SIZE_GATE_OVERRIDE:-}" = "1" ]; then
+              echo "::warning::core D1 is ${gb} GB; proceeding because D1_SIZE_GATE_OVERRIDE=1"
+            else
+              echo "::error::core D1 is ${gb} GB (>= 9 GB). Free space first, or set D1_SIZE_GATE_OVERRIDE=1 to ship a cleanup."
+              exit 1
+            fi
+          elif (( size >= 8000000000 )); then
+            echo "::warning::core D1 is ${gb} GB (>= 8 GB); plan a cleanup before it reaches 10 GB"
+          fi
       - name: Apply explicitly approved production D1 migrations
         if: steps.current.outputs.current == 'true'
         run: |
