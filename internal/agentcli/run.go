@@ -11,29 +11,28 @@ import (
 )
 
 type globalOptions struct {
-	Host           string
-	BotHost        string
-	APIKey         string
-	TurnstileToken string
-	GitHubToken    string
-	Output         string
-	Lang           string
-	View           string
-	Window         string
-	FacetType      string
-	FacetValue     string
-	ReleaseURL     string
-	ByoBaseURL     string
-	ByoAPIKey      string
-	ByoModel       string
-	Markdown       bool
-	UpdateMethod   string
-	TargetPath     string
-	AssetURL       string
-	DryRun         bool
-	JSON           bool
-	Help           bool
-	Version        bool
+	Host         string
+	BotHost      string
+	APIKey       string
+	GitHubToken  string
+	Output       string
+	Lang         string
+	View         string
+	Window       string
+	FacetType    string
+	FacetValue   string
+	ReleaseURL   string
+	ByoBaseURL   string
+	ByoAPIKey    string
+	ByoModel     string
+	Markdown     bool
+	UpdateMethod string
+	TargetPath   string
+	AssetURL     string
+	DryRun       bool
+	JSON         bool
+	Help         bool
+	Version      bool
 }
 
 // subScoreOrder is the canonical dimension order for stable, diffable output —
@@ -439,17 +438,16 @@ func runScore(args []string, opts globalOptions, stdout io.Writer, stderr io.Wri
 
 func parseArgs(args []string) ([]string, globalOptions, error) {
 	opts := globalOptions{
-		Host:           envFirst([]string{"GHFIND_HOST", "GITHUB_ROAST_HOST"}, DefaultHost),
-		BotHost:        envFirst([]string{"GHFIND_BOT_HOST"}, DefaultBotHost),
-		APIKey:         envFirst([]string{"GHFIND_API_KEY", "GITHUB_ROAST_API_KEY"}, ""),
-		TurnstileToken: envFirst([]string{"GHFIND_TURNSTILE_TOKEN", "GITHUB_ROAST_TURNSTILE_TOKEN"}, ""),
-		GitHubToken:    envFirst([]string{"GITHUB_TOKEN"}, ""),
-		ReleaseURL:     envFirst([]string{"GHFIND_RELEASE_URL"}, DefaultReleaseURL),
-		ByoBaseURL:     envFirst([]string{"GHFIND_BYO_BASE_URL"}, ""),
-		ByoAPIKey:      envFirst([]string{"GHFIND_BYO_API_KEY"}, ""),
-		ByoModel:       envFirst([]string{"GHFIND_BYO_MODEL"}, ""),
-		Output:         "pretty",
-		Lang:           "zh",
+		Host:        envFirst([]string{"GHFIND_HOST", "GITHUB_ROAST_HOST"}, DefaultHost),
+		BotHost:     envFirst([]string{"GHFIND_BOT_HOST"}, DefaultBotHost),
+		APIKey:      envFirst([]string{"GHFIND_API_KEY", "GITHUB_ROAST_API_KEY"}, ""),
+		GitHubToken: envFirst([]string{"GITHUB_TOKEN"}, ""),
+		ReleaseURL:  envFirst([]string{"GHFIND_RELEASE_URL"}, DefaultReleaseURL),
+		ByoBaseURL:  envFirst([]string{"GHFIND_BYO_BASE_URL"}, ""),
+		ByoAPIKey:   envFirst([]string{"GHFIND_BYO_API_KEY"}, ""),
+		ByoModel:    envFirst([]string{"GHFIND_BYO_MODEL"}, ""),
+		Output:      "pretty",
+		Lang:        "zh",
 	}
 	var positional []string
 	for i := 0; i < len(args); i++ {
@@ -490,11 +488,12 @@ func parseArgs(args []string) ([]string, globalOptions, error) {
 			}
 			opts.APIKey = args[i]
 		case "--turnstile-token":
+			// Deprecated no-op: the site no longer runs a human check. Accept
+			// and drop the value so existing scripts keep working.
 			i++
 			if i >= len(args) {
 				return nil, opts, fmt.Errorf("%s requires a value", arg)
 			}
-			opts.TurnstileToken = args[i]
 		case "--github-token":
 			i++
 			if i >= len(args) {
@@ -615,13 +614,12 @@ func runCommands(args []string, opts globalOptions, stdout io.Writer, stderr io.
 
 func runAuthStatus(opts globalOptions, stdout io.Writer) int {
 	payload := map[string]any{
-		"host":                opts.Host,
-		"default_host":        DefaultHost,
-		"has_api_key":         opts.APIKey != "",
-		"has_turnstile_token": opts.TurnstileToken != "",
+		"host":         opts.Host,
+		"default_host": DefaultHost,
+		"has_api_key":  opts.APIKey != "",
 		"env": map[string]any{
-			"primary":    []string{"GHFIND_HOST", "GHFIND_API_KEY", "GHFIND_TURNSTILE_TOKEN"},
-			"compatible": []string{"GITHUB_ROAST_HOST", "GITHUB_ROAST_API_KEY", "GITHUB_ROAST_TURNSTILE_TOKEN"},
+			"primary":    []string{"GHFIND_HOST", "GHFIND_API_KEY"},
+			"compatible": []string{"GITHUB_ROAST_HOST", "GITHUB_ROAST_API_KEY"},
 		},
 	}
 	if opts.Output == "json" {
@@ -629,7 +627,6 @@ func runAuthStatus(opts globalOptions, stdout io.Writer) int {
 	}
 	fmt.Fprintf(stdout, "host: %s\n", payload["host"])
 	fmt.Fprintf(stdout, "api key: %s\n", configured(payload["has_api_key"].(bool)))
-	fmt.Fprintf(stdout, "turnstile token: %s\n", configured(payload["has_turnstile_token"].(bool)))
 	return 0
 }
 

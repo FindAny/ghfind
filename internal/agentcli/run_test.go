@@ -94,6 +94,41 @@ func TestRoastCommandCallsScanThenRoast(t *testing.T) {
 	}
 }
 
+func TestDeprecatedTurnstileTokenIsAcceptedButNotSent(t *testing.T) {
+	t.Setenv("GHFIND_TURNSTILE_TOKEN", "from-env")
+	var bodies []map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/scan" {
+			t.Fatalf("unexpected path %s", r.URL.Path)
+		}
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		bodies = append(bodies, body)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"metrics":{"username":"DemoDev"},"scoring":{"final_score":68}}`))
+	}))
+	defer server.Close()
+
+	for _, args := range [][]string{
+		{"scan", "DemoDev", "--host", server.URL, "-o", "json"},
+		{"scan", "DemoDev", "--turnstile-token", "from-flag", "--host", server.URL, "-o", "json"},
+	} {
+		if code := Execute(args, &bytes.Buffer{}, &bytes.Buffer{}); code != 0 {
+			t.Fatalf("Execute(%v) returned %d", args, code)
+		}
+	}
+	if len(bodies) != 2 {
+		t.Fatalf("expected 2 scan calls, got %d", len(bodies))
+	}
+	for _, body := range bodies {
+		if _, ok := body["turnstileToken"]; ok || body["username"] != "DemoDev" {
+			t.Fatalf("unexpected request body: %#v", body)
+		}
+	}
+}
+
 func TestDiscoveryCommandsCallGETAPIs(t *testing.T) {
 	var paths []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
