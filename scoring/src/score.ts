@@ -309,13 +309,14 @@ export function followRatioPoints(followers: number, following: number): number 
  * a maintainer who follows many people but has a substantial audience and a
  * real work record is not that pattern. Relief needs all three:
  *  - follower mass: 0 at ~100 followers, full at ~1000 (log smoothstep);
- *  - ratio gate: fades below a 0.3 followers/following ratio, the v19 farm line;
+ *  - ratio gate: full at the v19 0.3 farm line, zero at 0.1 (following 10x
+ *    followers is the follow-for-follow signature);
  *  - work: original + contribution + ecosystem points, 0 at 15, full at 40 (of 65).
  */
 export function followRatioRelief(followers: number, following: number, workPoints: number): number {
   if (!(following > 0) || !(followers > 0)) return 0;
   const mass = smoothStep(Math.log10(followers + 1) - 2);
-  const ratioGate = smoothStep(followers / following / 0.3);
+  const ratioGate = smoothStep((followers / following - 0.1) / 0.2);
   const work = smoothStep((workPoints - 15) / 25);
   return 3 * mass * ratioGate * work;
 }

@@ -532,7 +532,7 @@ func followRatioRelief(followers, following, workPoints float64) float64 {
 		return 0
 	}
 	mass := smoothStep(math.Log10(followers+1) - 2)
-	ratioGate := smoothStep(followers / following / 0.3)
+	ratioGate := smoothStep((followers/following - 0.1) / 0.2)
 	work := smoothStep((workPoints - 15) / 25)
 	return 3 * mass * ratioGate * work
 }

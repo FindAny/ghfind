@@ -301,7 +301,7 @@ def follow_ratio_relief(followers: float, following: float, work_points: float) 
     if not following > 0 or not followers > 0:
         return 0.0
     mass = _smooth_step(math.log10(followers + 1) - 2)
-    ratio_gate = _smooth_step(followers / following / 0.3)
+    ratio_gate = _smooth_step((followers / following - 0.1) / 0.2)
     work = _smooth_step((work_points - 15) / 25)
     return 3 * mass * ratio_gate * work
 
