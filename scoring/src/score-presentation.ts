@@ -1,10 +1,11 @@
 import type { SubScoreKey, Tier } from "./types";
 
-/** Max points per sub-dimension (sums to 100). Single source for normalization. */
+/** Max points per sub-dimension (sums to 100). Single source for normalization.
+ * v20 moved 5 points from account maturity (10 -> 5) to contribution quality (27 -> 32). */
 export const SUBSCORE_MAX: Record<SubScoreKey, number> = {
-  account_maturity: 10,
+  account_maturity: 5,
   original_project_quality: 18,
-  contribution_quality: 27,
+  contribution_quality: 32,
   ecosystem_impact: 20,
   community_influence: 8,
   activity_authenticity: 17,

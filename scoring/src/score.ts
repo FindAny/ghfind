@@ -13,9 +13,16 @@ import type { ImpactRepo } from "./types";
 
 import { SUBSCORE_MAX, tierFor } from "./score-presentation";
 import { assessRisk } from "./risk";
-import type { RawMetrics, Scoring, SubScores } from "./types";
+import type { RawMetrics, ReviewRepo, Scoring, SubScores } from "./types";
 
 export { SUBSCORE_MAX, nextTier, tierFor } from "./score-presentation";
+
+/**
+ * Contribution quality is computed on its historical 27-point evidence scale
+ * (PR volume, acceptance, issues, bonuses, the evidence ceiling and v20 review
+ * credit), then mapped onto the v20 32-point dimension by `contributionTransfer`.
+ */
+export const CONTRIBUTION_EVIDENCE_SCALE = 27;
 
 /**
  * Round to `digits` decimals using round-half-to-even (banker's rounding), exactly
@@ -204,7 +211,7 @@ export function contributionEvidenceCeiling(m: RawMetrics): number {
   const coreProtection = smooth(((m.core_impact_pr_count ?? 0) - 40) / 60);
   const prestigeCap = 20 + 3*smooth((prestige-.3)/.5) + 4*strongPrestige + 2.5*coreProtection*(1-strongPrestige);
   const cap = 27 - (27 - prestigeCap) * volume;
-  const bounds = [SUBSCORE_MAX.contribution_quality, cap];
+  const bounds = [CONTRIBUTION_EVIDENCE_SCALE, cap];
   if (m.external_merged_pr_count != null) {
     const external = Math.max(0, Math.min(m.external_merged_pr_count, m.merged_pr_count));
     const own = Math.max(0, m.merged_pr_count - external);
@@ -230,20 +237,24 @@ export const REVIEW_PRESTIGE_LOG10_SPAN = 2.5;
 export const REVIEW_LANDED_MULTIPLE = 8;
 /** Landed work (merged PRs + commits/4) in a repo needed for its reviews to count fully. */
 export const REVIEW_REPO_CODE_FULL_AT = 10;
-/**
- * Review curve: `logRatio(E / 10, 1000 / 10)`, the PR-volume log family
- * (`logRatio(merged, 200)`) counted in units of 10 effective reviews. The unit
- * keeps a handful of drive-by reviews from moving a score; a merged PR needs no
- * unit because a maintainer already accepted it. Full credit at 1000 effective
- * reviews, which a maintainer reviewing most of a popular project's PR flow reaches.
- */
-export const REVIEW_EFFECTIVE_FULL_AT = 1000;
-/** Effective reviews per log unit. */
+/** Effective reviews per log unit: a handful of drive-by reviews barely counts. */
 export const REVIEW_LOG_UNIT = 10;
+/** Effective reviews that earn REVIEW_POINTS_AT_REFERENCE raw points. The raw term
+ * keeps growing past it (about 6 at 10k, 8 at 100k); only the dimension's soft
+ * saturation toward its ceiling bounds it. */
+export const REVIEW_LOG_REFERENCE = 1000;
+/** Raw contribution points at the reference (a quarter of PR volume's 16). */
+export const REVIEW_POINTS_AT_REFERENCE = 4;
+/** Retained name: raw points at the reference, not a cap (v20 round 3). */
+export const REVIEW_POINTS_MAX = REVIEW_POINTS_AT_REFERENCE;
 /** Account-level code volume (merged PRs, or impact commits/4) for full review credit. */
 export const REVIEW_ACCOUNT_CODE_FULL_AT = 30;
-/** Raw contribution points review work can add (a quarter of PR volume's 16). */
-export const REVIEW_POINTS_MAX = 4;
+/** Content / skill / prompt repositories keep at most this share of their review weight. */
+export const REVIEW_CONTENT_FLOOR = 0.25;
+/** Own repositories: distinct established outside authors of substantive merged PRs.
+ * Below the floor the repo earns nothing; full weight from the full point. */
+export const REVIEW_OWN_AUTHORS_FLOOR = 2;
+export const REVIEW_OWN_AUTHORS_FULL_AT = 5;
 
 /** 0..1 prestige of a repository for review credit. */
 export function reviewRepoPrestige(stars: number): number {
@@ -251,20 +262,35 @@ export function reviewRepoPrestige(stars: number): number {
   return smoothStep((Math.log10(s + 1) - REVIEW_PRESTIGE_LOG10_FLOOR) / REVIEW_PRESTIGE_LOG10_SPAN);
 }
 
+const finiteNonNegative = (value: number | undefined): number =>
+  value !== undefined && Number.isFinite(value) ? Math.max(0, value) : 0;
+
+/**
+ * Weight of one counted review in this repo (0..1): prestige, the user's own
+ * landed work there, the content/skill discount and, for the user's own repos,
+ * real outside adoption. Own repos without the adoption count earn nothing.
+ */
+export function reviewRepoWeight(r: ReviewRepo): number {
+  const landed = finiteNonNegative(r.landed);
+  const content = 1 - (1 - REVIEW_CONTENT_FLOOR) * Math.max(0, Math.min(1, finiteNonNegative(r.content_share)));
+  const adoption = r.own
+    ? smoothStep((finiteNonNegative(r.outside_authors) - REVIEW_OWN_AUTHORS_FLOOR) / (REVIEW_OWN_AUTHORS_FULL_AT - REVIEW_OWN_AUTHORS_FLOOR))
+    : 1;
+  return reviewRepoPrestige(r.stars) * smoothStep(landed / REVIEW_REPO_CODE_FULL_AT) * content * adoption;
+}
+
 /**
  * Prestige-weighted reviews of other people's PRs. Per repo the count is capped
- * at 8x the user's own landed work there and fades in with that work, so
- * reviews never stand without code in the same repository. Duplicate repo rows
- * keep the strongest. Missing evidence is zero.
+ * at 8x the user's own landed work there and, when known, at other people's
+ * merged PRs there. Duplicate repo rows keep the strongest. Missing evidence is zero.
  */
 export function effectiveReviews(m: RawMetrics): number {
   const best = new Map<string, number>();
   for (const r of m.review_repos ?? []) {
     if (!r || typeof r.repo !== "string") continue;
-    const reviewed = Math.max(0, Number.isFinite(r.reviewed_prs) ? r.reviewed_prs : 0);
-    const landed = Math.max(0, Number.isFinite(r.landed) ? r.landed : 0);
-    const counted = Math.min(reviewed, REVIEW_LANDED_MULTIPLE * landed);
-    const value = reviewRepoPrestige(r.stars) * smoothStep(landed / REVIEW_REPO_CODE_FULL_AT) * counted;
+    let counted = Math.min(finiteNonNegative(r.reviewed_prs), REVIEW_LANDED_MULTIPLE * finiteNonNegative(r.landed));
+    if (r.merged_external !== undefined) counted = Math.min(counted, finiteNonNegative(r.merged_external));
+    const value = reviewRepoWeight(r) * counted;
     const key = r.repo.toLowerCase();
     best.set(key, Math.max(best.get(key) ?? 0, value));
   }
@@ -274,31 +300,36 @@ export function effectiveReviews(m: RawMetrics): number {
 }
 
 /**
- * 0..1 review stewardship: log review signal times an account-level
- * code gate, so review counts alone cannot carry an account without authored work.
+ * Uncapped review signal: log10(1 + E/10) / log10(101), 1 at E = 1000 and still
+ * rising beyond, times the account code gate. Possible PR flooders earn none.
  */
-export function reviewStewardship(m: RawMetrics): number {
+export function reviewLogSignal(m: RawMetrics): number {
+  if (m.pr_flood_suspect === true) return 0;
   const effective = effectiveReviews(m);
   if (!(effective > 0)) return 0;
-  const signal = logRatio(effective / REVIEW_LOG_UNIT, REVIEW_EFFECTIVE_FULL_AT / REVIEW_LOG_UNIT);
+  const signal = Math.log10(1 + effective / REVIEW_LOG_UNIT) / Math.log10(1 + REVIEW_LOG_REFERENCE / REVIEW_LOG_UNIT);
   const code = Math.max(Math.max(0, m.merged_pr_count), Math.max(0, m.impact_commit_count ?? 0) / 4);
   return signal * smoothStep(code / REVIEW_ACCOUNT_CODE_FULL_AT);
 }
 
-/** v20 raw contribution points for reviewing others' PRs (0..4). */
+/** 0..1 stewardship for the ceiling lift: the log signal clamped at 1. */
+export function reviewStewardship(m: RawMetrics): number {
+  return Math.min(1, reviewLogSignal(m));
+}
+
+/** v20 raw contribution points for reviewing others' PRs: 4 at E = 1000, uncapped. */
 export function reviewContributionPoints(m: RawMetrics): number {
-  return REVIEW_POINTS_MAX * reviewStewardship(m);
+  return REVIEW_POINTS_AT_REFERENCE * reviewLogSignal(m);
 }
 
 /**
  * v20 ceiling: review stewardship closes the gap between the v19 evidence
- * ceiling and the dimension maximum. Reviewing a popular project's incoming
- * PRs is the independent adoption the v19 prestige/recognition bounds ask for.
- * Never lower than the v19 ceiling.
+ * ceiling and the contribution scale's 27. Never lower than the v19 ceiling,
+ * never above 27 (the lift factor is clamped).
  */
 export function contributionCeilingV20(m: RawMetrics): number {
   const ceiling = contributionEvidenceCeiling(m);
-  const max = SUBSCORE_MAX.contribution_quality;
+  const max = CONTRIBUTION_EVIDENCE_SCALE;
   if (!Number.isFinite(ceiling) || ceiling >= max) return ceiling;
   return ceiling + (max - ceiling) * reviewStewardship(m);
 }
@@ -344,12 +375,12 @@ export function lowPrestigeBulkContributionCap(m: RawMetrics): number | undefine
   const coreProtection = smooth(((m.core_impact_pr_count ?? 0) - 40) / 60);
   const prestigeCap = 20 + 3*smooth((prestige-.3)/.5) + 4*strongPrestige + 2.5*coreProtection*(1-strongPrestige);
   const cap = 27 - (27 - prestigeCap) * volume;
-  if (m.external_merged_pr_count == null) return Math.min(cap, SUBSCORE_MAX.contribution_quality);
+  if (m.external_merged_pr_count == null) return Math.min(cap, CONTRIBUTION_EVIDENCE_SCALE);
   const external = Math.max(0, Math.min(m.external_merged_pr_count, m.merged_pr_count));
   const own = Math.max(0, m.merged_pr_count - external);
   const community = Math.max(0, Math.min(m.own_pr_community ?? 0, 1));
   const recognitionCap = 20 + 7 * (1 - Math.exp(-(external + own * community) / 80));
-  return Math.min(cap, recognitionCap, SUBSCORE_MAX.contribution_quality);
+  return Math.min(cap, recognitionCap, CONTRIBUTION_EVIDENCE_SCALE);
 }
 
 /**
@@ -533,28 +564,12 @@ export function originalProjectQuality(m: RawMetrics): number {
 
 }
 
-export function score(m: RawMetrics): Scoring {
-  const sub: SubScores = {
-    account_maturity: 0,
-    original_project_quality: 0,
-    contribution_quality: 0,
-    ecosystem_impact: 0,
-    community_influence: 0,
-    activity_authenticity: 0,
-  };
-
-  // 1. Account Maturity (10)
-  const agePts = Math.min(m.account_age_years / 6.0, 1.0) * 7;
-  const years = m.contribution_years_active;
-  const spanPts = years === 0 ? 0 : years === 1 ? 1 : years === 2 ? 2 : 3;
-  sub.account_maturity = roundHalfEven(agePts + spanPts, 1);
-
-  // 2. Original Project Quality (18) — stars are only part of quality. A useful
-  // 0-star project can still earn substance points, while stars alone cannot
-  // max out the dimension without a complete-looking original repo.
-  sub.original_project_quality = Math.max(originalProjectQuality(m), Math.max(0, Math.min(18, m.personal_original_project_quality_score ?? 0)));
-
-  // 3. Contribution Quality (27) — merged-PR volume, acceptance, issue engagement.
+/**
+ * Contribution quality on its 27-point evidence scale: merged-PR volume,
+ * acceptance, issue engagement, bonuses and v20 review credit, softly saturated
+ * toward the evidence ceiling. `score()` maps it onto the 32-point dimension.
+ */
+export function contributionQualityEvidence(m: RawMetrics): number {
   // PRs into one's own projects count normally (solo-dev work / learning / testing
   // is legitimate); spam is judged separately by the external-trivial / flood flags.
   const prVolumeRaw = logRatio(m.merged_pr_count, 200) * 16;
@@ -588,10 +603,66 @@ export function score(m: RawMetrics): Scoring {
   // Soft saturation toward the evidence ceiling. A large raw approaches the
   // ceiling without the v18 hard min() cut. v20 review stewardship lifts the
   // ceiling toward the dimension maximum; without review evidence it is v19's.
-  sub.contribution_quality = roundHalfEven(
-    saturateToward(Math.max(0, contributionQualityRaw), contributionCeilingV20(m)),
-    1,
-  );
+  return saturateToward(Math.max(0, contributionQualityRaw), contributionCeilingV20(m));
+}
+
+/**
+ * v20 account maturity (max 5): 3 points linear in account age (full at 7
+ * years) plus 2 linear in active contribution years (full at 5). Calibrated on
+ * the 63-account sample to stay close to distribution-neutral with the
+ * contribution transfer below while separating accounts better than v19.
+ */
+export const MATURITY_AGE_POINTS = 3;
+export const MATURITY_AGE_FULL_YEARS = 7;
+export const MATURITY_SPAN_POINTS = 2;
+export const MATURITY_SPAN_FULL_YEARS = 5;
+
+export function accountMaturity(ageYears: number, yearsActive: number): number {
+  const age = Math.max(0, Number.isFinite(ageYears) ? ageYears : 0);
+  const years = Math.max(0, Number.isFinite(yearsActive) ? yearsActive : 0);
+  return MATURITY_AGE_POINTS * Math.min(age / MATURITY_AGE_FULL_YEARS, 1) +
+    MATURITY_SPAN_POINTS * Math.min(years / MATURITY_SPAN_FULL_YEARS, 1);
+}
+
+/** The 5 points moved out of account maturity in v20. */
+export const CONTRIBUTION_TRANSFER_POINTS = 5;
+/** Evidence value (27-point scale) at which the moved points are fully earned:
+ * the v19 evidence-ceiling floor of 20. */
+export const CONTRIBUTION_TRANSFER_FULL_AT = 20;
+
+/**
+ * Map the 27-point contribution evidence value onto the 32-point v20 dimension.
+ * The 5 points v20 moves out of maturity are earned with contribution evidence:
+ * linearly up to 20, in full above it. Monotone, 0 at 0, 32 at 27.
+ */
+export function contributionTransfer(evidence: number): number {
+  const e = Math.max(0, evidence);
+  return e + CONTRIBUTION_TRANSFER_POINTS * Math.min(1, e / CONTRIBUTION_TRANSFER_FULL_AT);
+}
+
+export function score(m: RawMetrics): Scoring {
+  const sub: SubScores = {
+    account_maturity: 0,
+    original_project_quality: 0,
+    contribution_quality: 0,
+    ecosystem_impact: 0,
+    community_influence: 0,
+    activity_authenticity: 0,
+  };
+
+  // 1. Account Maturity (5 in v20; was 10)
+  sub.account_maturity = roundHalfEven(accountMaturity(m.account_age_years, m.contribution_years_active), 1);
+
+  // 2. Original Project Quality (18) — stars are only part of quality. A useful
+  // 0-star project can still earn substance points, while stars alone cannot
+  // max out the dimension without a complete-looking original repo.
+  sub.original_project_quality = Math.max(originalProjectQuality(m), Math.max(0, Math.min(18, m.personal_original_project_quality_score ?? 0)));
+
+  // 3. Contribution Quality (32 in v20; was 27) — merged-PR volume, acceptance,
+  // issue engagement and review credit on the 27-point evidence scale.
+  const contributionEvidence = contributionQualityEvidence(m);
+  // v20: the 27-point evidence value maps onto the 32-point dimension.
+  sub.contribution_quality = roundHalfEven(contributionTransfer(contributionEvidence), 1);
 
   // 4. Ecosystem & Maintainer Impact (20) — substantial, repeated work across
   // popular repos. A few tiny PRs into one mega-repo, or every PR in a single
@@ -615,8 +686,9 @@ export function score(m: RawMetrics): Scoring {
   const followers = m.followers;
   // v20: the ratio rule keeps its v19 value unless an established audience
   // plus a real work record earns relief; relief never lowers the v19 points.
+  // Work points stay on the 65-point scale of v19 (contribution on its 27-point evidence scale).
   const workPoints =
-    sub.original_project_quality + sub.contribution_quality + sub.ecosystem_impact;
+    sub.original_project_quality + roundHalfEven(contributionEvidence, 1) + sub.ecosystem_impact;
   const ratioPts = Math.max(
     followRatioPoints(followers, following),
     followRatioRelief(followers, following, workPoints),

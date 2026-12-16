@@ -34,4 +34,12 @@ type ReviewRepo struct {
 	Stars       float64 `json:"stars"`
 	ReviewedPRs float64 `json:"reviewed_prs"`
 	Landed      float64 `json:"landed"`
+	// Own marks the user's own repository (v9 own-repo community facts).
+	Own bool `json:"own,omitempty"`
+	// OutsideAuthors counts distinct established outside authors of substantive merged PRs (own repos).
+	OutsideAuthors *float64 `json:"outside_authors,omitempty"`
+	// MergedExternal caps counted reviews at other people's merged PRs, when known.
+	MergedExternal *float64 `json:"merged_external,omitempty"`
+	// ContentShare is the repo's content/skill/prompt share (0..1).
+	ContentShare *float64 `json:"content_share,omitempty"`
 }

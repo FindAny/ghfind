@@ -96,6 +96,26 @@ const cases: Record<string, RawMetrics> = {
   established_follower_heavy_following: {
     ...maintainer, username: "fixture-heavy-follower", followers: 1500, following: 4000,
   },
+  // Round 3: possible PR flooders earn no review credit.
+  maintainer_reviews_pr_flood_suspect: { ...maintainer, review_repos: maintainerReviews, pr_flood_suspect: true },
+  // Uncapped raw term: 14 giant repos at the 8x landed cap (E ~ 22k effective reviews).
+  maintainer_giant_review_flood: {
+    ...maintainer,
+    review_repos: Array.from({ length: 14 }, (_, i) => ({ repo: `fixture-giant-${i}/r`, stars: 200_000, reviewed_prs: 50_000, landed: 200 })),
+  },
+  // Own repositories (v9 facts): adopted project with outside authors, capped by others' merged PRs.
+  own_repo_reviews_adopted: {
+    ...weak, username: "fixture-own-adopted", merged_pr_count: 60, external_merged_pr_count: 20, total_pr_count: 65,
+    review_repos: [{ repo: "fixture-own-adopted/lib", stars: 4000, reviewed_prs: 900, landed: 300, own: true, outside_authors: 9, merged_external: 350 }],
+  },
+  own_repo_reviews_no_outside_authors: {
+    ...weak, username: "fixture-own-solo", merged_pr_count: 60, external_merged_pr_count: 20, total_pr_count: 65,
+    review_repos: [{ repo: "fixture-own-solo/lib", stars: 4000, reviewed_prs: 900, landed: 300, own: true, outside_authors: 1, merged_external: 350 }],
+  },
+  own_skill_repo_reviews: {
+    ...weak, username: "fixture-own-skills", merged_pr_count: 60, external_merged_pr_count: 20, total_pr_count: 65,
+    review_repos: [{ repo: "fixture-own-skills/prompts", stars: 4000, reviewed_prs: 900, landed: 300, own: true, outside_authors: 9, merged_external: 350, content_share: 1 }],
+  },
 };
 
 const out = Object.fromEntries(

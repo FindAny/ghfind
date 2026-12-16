@@ -113,6 +113,16 @@ export interface ReviewRepo {
   reviewed_prs: number;
   /** The user's own landed work in the same repo: merged PRs + commits / 4. */
   landed: number;
+  /** Repo owned by the account itself (v20 own-repo review credit). Own repos
+   * earn credit only with real outside adoption (`outside_authors`). */
+  own?: boolean;
+  /** Distinct established, non-bot, non-insider authors of substantive merged
+   * PRs in the sampled merged PRs (own-repo community facts). */
+  outside_authors?: number;
+  /** Other people's merged PRs in the repo: counted reviews never exceed it. */
+  merged_external?: number;
+  /** 0..1 content / skill / prompt classification of the repo (TopRepo.content_skill_share). */
+  content_share?: number;
 }
 
 export interface SignatureWorkCluster {

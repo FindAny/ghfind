@@ -1,16 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { reviewReposFromTopRepos } from "../src/extract";
+import { computeOwnRepoCommunityFacts, ownReviewRepo, ownReviewReposFromContribRepos, reviewReposFromTopRepos } from "../src/extract";
+import type { ContribRepoAgg, OwnRepoCommunityContext, OwnRepoCommunityRaw } from "../src/extract";
 import { ratingForScore } from "../src/rating";
 import {
+  CONTRIBUTION_EVIDENCE_SCALE,
+  REVIEW_POINTS_AT_REFERENCE,
   REVIEW_POINTS_MAX,
+  SUBSCORE_MAX,
+  accountMaturity,
   contributionCeilingV20,
+  contributionQualityEvidence,
+  contributionTransfer,
   contributionEvidenceCeiling,
   effectiveReviews,
   followRatioPoints,
   followRatioRelief,
   logRatio,
   reviewContributionPoints,
+  reviewLogSignal,
   reviewRepoPrestige,
+  reviewRepoWeight,
   reviewStewardship,
   roundHalfEven,
   score,
@@ -67,23 +76,38 @@ describe("review prestige and weighting", () => {
     expect(dup).toBe(one);
   });
 
-  it("follows the PR-volume log family: logRatio(E / 10, 100), full at 1000", () => {
-    const s = (n: number) => reviewStewardship(withReviews(maintainer, [repo(20000, n, 10_000)]));
-    expect(s(100)).toBeCloseTo(Math.log10(11) / Math.log10(101), 9);
-    expect(s(1000)).toBe(1);
-    expect(s(100_000)).toBe(1);
-    expect(reviewContributionPoints(withReviews(maintainer, [repo(20000, 100_000, 100_000)]))).toBeLessThanOrEqual(REVIEW_POINTS_MAX);
+  it("uses an uncapped log curve: 4 x log10(1 + E/10) / log10(101)", () => {
+    const pts = (n: number) => reviewContributionPoints(withReviews(maintainer, [repo(20000, n, 100_000)]));
+    expect(pts(100)).toBeCloseTo(4 * Math.log10(11) / Math.log10(101), 9);
+    expect(pts(1000)).toBeCloseTo(REVIEW_POINTS_AT_REFERENCE, 9);
+    expect(pts(10_000)).toBeCloseTo(4 * Math.log10(1001) / Math.log10(101), 9); // about 6
+    expect(pts(100_000)).toBeCloseTo(4 * Math.log10(10_001) / Math.log10(101), 9); // about 8
+    expect(pts(100_000)).toBeGreaterThan(pts(10_000));
+    // The ceiling-lift factor stays clamped at 1.
+    expect(reviewLogSignal(withReviews(maintainer, [repo(20000, 100_000, 100_000)]))).toBeGreaterThan(1.9);
+    expect(reviewStewardship(withReviews(maintainer, [repo(20000, 100_000, 100_000)]))).toBe(1);
+    expect(REVIEW_POINTS_MAX).toBe(REVIEW_POINTS_AT_REFERENCE);
+  });
+
+  it("bounds an uncapped review flood by the dimension's soft ceiling and maximum", () => {
+    const giant = Array.from({ length: 40 }, (_, i) => repo(400_000, 1_000_000, 100_000, `fixture-giant-${i}/r`));
+    for (const base of [maintainer, cases.weak_account_mega_reviews!.input, weak]) {
+      const m = withReviews(base, giant);
+      expect(contributionQualityEvidence(m)).toBeLessThanOrEqual(CONTRIBUTION_EVIDENCE_SCALE);
+      expect(contributionQualityEvidence(m)).toBeLessThanOrEqual(contributionCeilingV20(m));
+      expect(score(m).sub_scores.contribution_quality).toBeLessThanOrEqual(SUBSCORE_MAX.contribution_quality);
+    }
   });
 
   it("has a falling marginal weight per review, and a handful of reviews barely counts", () => {
-    const s = (n: number) => reviewStewardship(withReviews(maintainer, [repo(20000, n, 10_000)]));
+    const s = (n: number) => reviewLogSignal(withReviews(maintainer, [repo(20000, n, 10_000)]));
     const marginal = (n: number) => s(n + 1) - s(n);
     expect(marginal(10)).toBeGreaterThan(marginal(100));
     expect(marginal(100)).toBeGreaterThan(marginal(900));
     expect(s(3)).toBeLessThan(0.06);
     // Per review, worth less than a merged PR at the same count (PR volume: 16 x logRatio(n, 200)).
     const prMarginal = (n: number) => 16 * (logRatio(n + 1, 200) - logRatio(n, 200));
-    for (const n of [10, 100]) expect(REVIEW_POINTS_MAX * marginal(n)).toBeLessThan(prMarginal(n));
+    for (const n of [10, 100]) expect(REVIEW_POINTS_AT_REFERENCE * marginal(n)).toBeLessThan(prMarginal(n));
   });
 
   it("needs account-level authored code: review-only accounts earn nothing", () => {
@@ -102,11 +126,24 @@ describe("contribution quality with review evidence", () => {
   it("lifts a prestige-capped maintainer to the dimension maximum", () => {
     const before = score(maintainer);
     const after = score(withReviews(maintainer, maintainerReviews));
-    expect(before.sub_scores.contribution_quality).toBe(23.4);
-    expect(after.sub_scores.contribution_quality).toBe(27);
+    expect(roundHalfEven(contributionQualityEvidence(maintainer), 1)).toBe(23.4);
+    expect(before.sub_scores.contribution_quality).toBe(28.4);
+    expect(after.sub_scores.contribution_quality).toBe(32);
     expect(after.sub_scores.community_influence).toBe(7.4);
     expect(after.final_score).toBe(95.2);
     expect(ratingForScore(after.final_score).id).toBe("mahayana");
+  });
+
+  it("gives possible PR flooders no review credit", () => {
+    const flooded = { ...withReviews(maintainer, maintainerReviews), pr_flood_suspect: true };
+    expect(reviewContributionPoints(flooded)).toBe(0);
+    expect(contributionCeilingV20(flooded)).toBe(contributionEvidenceCeiling(flooded));
+    expect(score(flooded).sub_scores.contribution_quality).toBe(score({ ...flooded, review_repos: undefined }).sub_scores.contribution_quality);
+  });
+
+  it("stores the one-year review count without scoring it", () => {
+    const m = withReviews(maintainer, maintainerReviews);
+    expect(score({ ...m, pr_review_contributions_last_year: 5000 })).toEqual(score(m));
   });
 
   it("review evidence never lowers any sub-score or the total", () => {
@@ -134,7 +171,7 @@ describe("anti-gaming", () => {
     const weakDev = cases.weak_account_mega_reviews!.input;
     const base = score({ ...weakDev, review_repos: undefined });
     const farmed = score(withReviews(weakDev, [repo(400_000, 100_000, 15), repo(250_000, 100_000, 15, "fixture-y/r")]));
-    expect(farmed.final_score - base.final_score).toBeLessThanOrEqual(REVIEW_POINTS_MAX + 0.05);
+    expect(farmed.final_score - base.final_score).toBeLessThanOrEqual(REVIEW_POINTS_AT_REFERENCE + 0.05);
     expect(ratingForScore(farmed.final_score).rank).toBeLessThanOrEqual(ratingForScore(base.final_score).rank + 1);
     expect(farmed.final_score).toBeLessThan(60);
   });
@@ -152,6 +189,81 @@ describe("anti-gaming", () => {
   it("a mega-repo review flood is capped by the landed-work multiple", () => {
     const one = effectiveReviews(withReviews(maintainer, [repo(300_000, 50_000, 3)]));
     expect(one).toBeLessThanOrEqual(24);
+  });
+});
+
+describe("own-repository reviews", () => {
+  const own = (over: Partial<ReviewRepo>): ReviewRepo => ({
+    repo: "fixture-me/lib", stars: 4000, reviewed_prs: 900, landed: 300, own: true, outside_authors: 9, merged_external: 350, ...over,
+  });
+
+  it("counts only with real outside adoption: nothing below 2 authors, full at 5", () => {
+    expect(reviewRepoWeight(own({ outside_authors: 0 }))).toBe(0);
+    expect(reviewRepoWeight(own({ outside_authors: 2 }))).toBe(0);
+    expect(reviewRepoWeight(own({ outside_authors: undefined }))).toBe(0);
+    expect(reviewRepoWeight(own({ outside_authors: 3 }))).toBeGreaterThan(0);
+    expect(reviewRepoWeight(own({ outside_authors: 3 }))).toBeLessThan(reviewRepoWeight(own({ outside_authors: 5 })));
+    expect(reviewRepoWeight(own({ outside_authors: 5 }))).toBe(reviewRepoWeight(own({ outside_authors: 50 })));
+    expect(reviewRepoWeight(own({ outside_authors: 5 }))).toBe(reviewRepoWeight(own({ own: false })));
+  });
+
+  it("gives repos of 30 stars or fewer nothing", () => {
+    expect(reviewRepoWeight(own({ stars: 30 }))).toBe(0);
+    expect(reviewRepoWeight(own({ stars: 5 }))).toBe(0);
+  });
+
+  it("caps counted reviews at other people's merged PRs", () => {
+    const m = (merged_external: number | undefined) => effectiveReviews(withReviews(maintainer, [own({ merged_external })]));
+    expect(m(40)).toBeCloseTo(40 * reviewRepoWeight(own({})), 9);
+    expect(m(0)).toBe(0);
+    expect(m(undefined)).toBeCloseTo(900 * reviewRepoWeight(own({})), 9);
+  });
+
+  it("discounts content, skill and prompt repositories to at most 0.25", () => {
+    const code = reviewRepoWeight(own({}));
+    expect(reviewRepoWeight(own({ content_share: 1 }))).toBeCloseTo(0.25 * code, 12);
+    expect(reviewRepoWeight(own({ content_share: 0.5 }))).toBeCloseTo(0.625 * code, 12);
+    expect(reviewRepoWeight({ ...repo(4000, 900, 300), content_share: 1 })).toBeCloseTo(0.25 * reviewRepoWeight(repo(4000, 900, 300)), 12);
+  });
+
+  it("a solo repo with stars but no outside authors earns nothing", () => {
+    const solo = cases.own_repo_reviews_no_outside_authors!.input;
+    expect(score(solo)).toEqual(score({ ...solo, review_repos: undefined }));
+    const adopted = cases.own_repo_reviews_adopted!.input;
+    expect(score(adopted).final_score).toBeGreaterThan(score({ ...adopted, review_repos: undefined }).final_score);
+    expect(score(cases.own_skill_repo_reviews!.input).final_score).toBeLessThan(score(adopted).final_score);
+  });
+});
+
+describe("v20 account maturity and contribution transfer", () => {
+  it("maturity is 3 x min(age/7, 1) + 2 x min(active years/5, 1), max 5", () => {
+    expect(accountMaturity(0, 0)).toBe(0);
+    expect(accountMaturity(7, 5)).toBe(5);
+    expect(accountMaturity(20, 20)).toBe(5);
+    expect(accountMaturity(3.5, 2.5)).toBeCloseTo(2.5, 12);
+    expect(accountMaturity(Number.NaN, -1)).toBe(0);
+    expect(SUBSCORE_MAX.account_maturity).toBe(5);
+    expect(SUBSCORE_MAX.contribution_quality).toBe(32);
+  });
+
+  it("transfer is monotone, 0 at 0, 25 at 20 and 32 at 27", () => {
+    expect(contributionTransfer(0)).toBe(0);
+    expect(contributionTransfer(10)).toBe(12.5);
+    expect(contributionTransfer(20)).toBe(25);
+    expect(contributionTransfer(27)).toBe(32);
+    let prev = -1;
+    for (let e = 0; e <= 27; e += 0.25) {
+      expect(contributionTransfer(e)).toBeGreaterThan(prev);
+      prev = contributionTransfer(e);
+    }
+  });
+
+  it("an established contributor (evidence >= 20, 7y, 5 active years) keeps v19's total", () => {
+    const m = { ...maintainer, review_repos: undefined };
+    const v19Maturity = 10;
+    const v19Contribution = roundHalfEven(contributionQualityEvidence(m), 1);
+    const got = score(m).sub_scores;
+    expect(got.account_maturity + got.contribution_quality).toBeCloseTo(v19Maturity + v19Contribution, 9);
   });
 });
 
@@ -189,6 +301,51 @@ describe("v20 follow-ratio relief", () => {
   });
 });
 
+describe("ownReviewRepo and v9 community facts", () => {
+  const raw = (over: Partial<OwnRepoCommunityRaw> = {}): OwnRepoCommunityRaw => ({
+    repo: "fixture-me/lib", forks: 10, contributors: [], merged_total: 120, closed_unmerged_total: 10, issues_total: 0,
+    prs_opened_total: 140, merged: [], issues: [], ...over,
+  });
+  const ctx: OwnRepoCommunityContext = {
+    login: "fixture-me", owner_orgs: [], mutual_owners: [], attributed: false, now: "2026-12-01T00:00:00Z", profiles: {},
+  };
+
+  it("v8 facts lack the review count: no own-repo review evidence", () => {
+    const facts = computeOwnRepoCommunityFacts(raw(), ctx);
+    expect(facts.reviewed_outside_merged).toBeUndefined();
+    expect(ownReviewRepo({ repo: "fixture-me/lib", stars: 4000, landed: 300, facts })).toBeNull();
+  });
+
+  it("v9 facts carry the review count, the outside-author count and others' merged PRs", () => {
+    const facts = computeOwnRepoCommunityFacts(raw({ reviewed_merged_total: 80 }), ctx);
+    expect(facts.reviewed_outside_merged).toBe(80);
+    expect(facts.outside_merged_total).toBe(120);
+    expect(facts.outside_authors).toBe(0);
+    expect(ownReviewRepo({ repo: "fixture-me/lib", stars: 4000, landed: 300, content_share: 0.1, facts })).toEqual({
+      repo: "fixture-me/lib", stars: 4000, reviewed_prs: 80, landed: 300, own: true, outside_authors: 0, merged_external: 120, content_share: 0.1,
+    });
+  });
+
+  it("builds own review evidence from measured own repos, without merge commits", () => {
+    const facts = computeOwnRepoCommunityFacts(raw({ reviewed_merged_total: 80 }), ctx);
+    const agg = (over: Partial<ContribRepoAgg>): ContribRepoAgg => ({
+      repo: "fixture-me/lib", stars: 4000, is_private: false, is_fork: false, owner_login: "fixture-me", commits: 500, prs: 100,
+      active_years: 4, merge_commits: 100, community_facts: facts, content_skill_share: 0.2, ...over,
+    });
+    const out = ownReviewReposFromContribRepos([
+      agg({}),
+      agg({ repo: "fixture-other/x", owner_login: "fixture-other" }),
+      agg({ repo: "fixture-org/attributed", owner_login: "fixture-org", attributed_original: true }),
+      agg({ repo: "fixture-me/fork", is_fork: true }),
+      agg({ repo: "fixture-me/unmeasured", community_facts: undefined }),
+      agg({ repo: "fixture-me/v8", community_facts: computeOwnRepoCommunityFacts(raw(), ctx) }),
+    ], "Fixture-Me", false);
+    expect(out.map((r) => r.repo)).toEqual(["fixture-me/lib", "fixture-org/attributed"]);
+    expect(out[0]).toMatchObject({ landed: 200, content_share: 0.2, own: true });
+    expect(ownReviewReposFromContribRepos([agg({})], "fixture-me", true)).toEqual([]);
+  });
+});
+
 describe("reviewReposFromTopRepos", () => {
   const top = (over: Partial<TopRepo>): TopRepo => ({
     name: "r", name_with_owner: "fixture-org/r", stars: 5000, forks: 1, open_issues: 0, size: 1, language: "Go",
@@ -206,5 +363,10 @@ describe("reviewReposFromTopRepos", () => {
       top({ name_with_owner: "fixture-me/own" }),
     ]);
     expect(out).toEqual([{ repo: "fixture-org/r", stars: 5000, reviewed_prs: 300, landed: 140 }]);
+  });
+
+  it("carries the content/skill share into the review weight", () => {
+    const out = reviewReposFromTopRepos([top({ attributed_original: true, content_skill_share: 0.4, co_creator_facts: { ...facts, reviewed_prs: 300 } })]);
+    expect(out).toEqual([{ repo: "fixture-org/r", stars: 5000, reviewed_prs: 300, landed: 140, content_share: 0.4 }]);
   });
 });

@@ -60,3 +60,22 @@ func TestFollowRatioReliefNeverLowersV19(t *testing.T) {
 		t.Fatal("few-follower farmer must not earn relief")
 	}
 }
+
+func TestV20MaturityAndContributionTransfer(t *testing.T) {
+	if AccountMaturity(7, 5) != 5 || AccountMaturity(30, 30) != 5 || AccountMaturity(0, 0) != 0 || AccountMaturity(-3, -1) != 0 {
+		t.Fatal("maturity must run 0..5, full at 7 years and 5 active years")
+	}
+	if ContributionTransfer(0) != 0 || ContributionTransfer(20) != 25 || ContributionTransfer(27) != 32 {
+		t.Fatal("transfer must map 0, 20 and 27 onto 0, 25 and 32")
+	}
+	m := neutralRiskMetrics()
+	m.MergedPRCount = 300
+	m.ReviewRepos = []ReviewRepo{{Repo: "fixture/r", Stars: 200000, ReviewedPRs: 3000, Landed: 500}}
+	if reviewContributionPoints(m) <= 4 {
+		t.Fatal("the raw review term is uncapped past the 1000-review reference")
+	}
+	m.PRFloodSuspect = true
+	if reviewContributionPoints(m) != 0 {
+		t.Fatal("possible PR flooders earn no review credit")
+	}
+}
