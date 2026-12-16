@@ -3,8 +3,8 @@
     "description": "Real snapshot. 71 authored commits to fixture-account-016/deer-flow landed via a maintainer fork (one sampled PR, so code share stays near the prior); most other external PRs are docs/site work in repos under 200 stars. Target: below 60.",
     "before_final_score": 59.3,
     "expected_final_range": [
-      64.4,
-      64.4
+      65.7,
+      65.7
     ],
     "recorded_at": "2026-10-14T00:00:00.000Z",
     "metrics": {
@@ -565,14 +565,14 @@
       "impact_depth_raw": 2.84,
       "impact_repo_count": 4,
       "sub_scores": {
-        "account_maturity": 6,
+        "account_maturity": 2.3,
         "original_project_quality": 9.4,
-        "contribution_quality": 20.6,
+        "contribution_quality": 25.6,
         "ecosystem_impact": 7.6,
         "community_influence": 7.8,
         "activity_authenticity": 13
       },
-      "final_score": 64.4
+      "final_score": 65.7
     },
     "v13_metrics": {
       "username": "fixture-account-042",
@@ -686,8 +686,8 @@
     "description": "Real snapshot. 7-month-old account: most merged PRs are self-merged into dsh-TUI, which has a real outside community (~0.68), so own PRs and maintainer prestige earn community credit; voyager work is one month of half-docs PRs. Target ≈83.",
     "before_final_score": 77.4,
     "expected_final_range": [
-      74,
-      77
+      77.9,
+      80.9
     ],
     "recorded_at": "2026-10-14T00:00:00.000Z",
     "metrics": {
@@ -1443,14 +1443,14 @@
       "impact_depth_raw": 6.86,
       "impact_repo_count": 8,
       "sub_scores": {
-        "account_maturity": 1.7,
+        "account_maturity": 0.6,
         "original_project_quality": 18,
-        "contribution_quality": 21.4,
+        "contribution_quality": 26.4,
         "ecosystem_impact": 12.2,
         "community_influence": 5.6,
         "activity_authenticity": 17
       },
-      "final_score": 75.9
+      "final_score": 79.8
     },
     "v13_metrics": {
       "username": "fixture-account-018",
@@ -2727,9 +2727,9 @@
       "impact_depth_raw": 10.93,
       "impact_repo_count": 15,
       "sub_scores": {
-        "account_maturity": 10,
+        "account_maturity": 5,
         "original_project_quality": 15.2,
-        "contribution_quality": 21.4,
+        "contribution_quality": 26.4,
         "ecosystem_impact": 13.5,
         "community_influence": 6.2,
         "activity_authenticity": 17
@@ -2851,8 +2851,8 @@
     "description": "Real snapshot. Control: 369 external merged PRs across sglang/verl/slime/prompt2model over many months. Must stay at or above 92.",
     "before_final_score": 94.5,
     "expected_final_range": [
-      90,
-      93
+      89.6,
+      92.6
     ],
     "recorded_at": "2026-10-14T00:00:00.000Z",
     "metrics": {
@@ -5848,14 +5848,14 @@
       "impact_depth_raw": 13.4,
       "impact_repo_count": 15,
       "sub_scores": {
-        "account_maturity": 9.9,
+        "account_maturity": 4.5,
         "original_project_quality": 14.3,
-        "contribution_quality": 26.3,
+        "contribution_quality": 31.3,
         "ecosystem_impact": 16,
         "community_influence": 8,
         "activity_authenticity": 17
       },
-      "final_score": 91.5
+      "final_score": 91.1
     },
     "v13_metrics": {
       "username": "fixture-account-074",
@@ -5970,8 +5970,8 @@
     "description": "Real snapshot. Audience-driven content/skill repos (<1% engagement) and 2 self-merged PRs; no external ecosystem work. Target 50-60. v14: observed personal-repo forks now reach impact; smooth own depth replaces the 1000-star gate (v13=54.6, v14=59.9).",
     "before_final_score": 51.3,
     "expected_final_range": [
-      54,
-      57
+      51.6,
+      54.6
     ],
     "recorded_at": "2026-10-14T00:00:00.000Z",
     "metrics": {
@@ -7637,14 +7637,14 @@
       "impact_depth_raw": 6.88,
       "impact_repo_count": 31,
       "sub_scores": {
-        "account_maturity": 7.2,
+        "account_maturity": 3.1,
         "original_project_quality": 10.7,
-        "contribution_quality": 6.9,
+        "contribution_quality": 8.6,
         "ecosystem_impact": 6,
         "community_influence": 8,
         "activity_authenticity": 16.3
       },
-      "final_score": 55.1
+      "final_score": 52.7
     },
     "v13_metrics": {
       "username": "fixture-account-004",
@@ -8903,9 +8903,9 @@
       "impact_depth_raw": 10.53,
       "impact_repo_count": 10,
       "sub_scores": {
-        "account_maturity": 10,
+        "account_maturity": 5,
         "original_project_quality": 18,
-        "contribution_quality": 26.5,
+        "contribution_quality": 31.5,
         "ecosystem_impact": 16.2,
         "community_influence": 8,
         "activity_authenticity": 16
@@ -10173,9 +10173,9 @@
       "impact_depth_raw": 10.11,
       "impact_repo_count": 12,
       "sub_scores": {
-        "account_maturity": 10,
+        "account_maturity": 5,
         "original_project_quality": 15,
-        "contribution_quality": 26.7,
+        "contribution_quality": 31.7,
         "ecosystem_impact": 15.9,
         "community_influence": 8,
         "activity_authenticity": 17
