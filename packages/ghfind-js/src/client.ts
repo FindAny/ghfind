@@ -342,7 +342,7 @@ export class GhFind {
   // ---- Roast (LLM; bring-your-own key supported) -----------------------------
 
   /**
-   * Generate the human-facing roast report + AI-adjusted score.
+   * Generate the human-facing roast report + score metadata.
    *
    * Pass a `scan` to reuse one you already have, otherwise a fresh {@link scan}
    * is run first (so it works even for accounts the server hasn't cached). Pass
