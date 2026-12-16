@@ -113,6 +113,20 @@ def test_api_key_bearer_header():
     assert rec.calls[0]["headers"]["authorization"] == "Bearer secret"
 
 
+def test_path_parameters_encode_slashes():
+    rec = Recorder(lambda *a: (200, "{}", {}))
+    gh = GhFind("https://ghfind.com", github_token="ghp_test", transport=rec)
+
+    gh.get_github_user("../user/emails")
+    gh.get_score("../integrations")
+
+    assert rec.calls[0]["url"] == "https://api.github.com/users/..%2Fuser%2Femails"
+    assert rec.calls[1]["url"] == "https://ghfind.com/api/score/..%2Fintegrations"
+    assert gh.badge_url("a/b", lang="zh") == "https://ghfind.com/api/badge/a%2Fb?lang=zh"
+    assert gh.card_url("a/b") == "https://ghfind.com/api/card/a%2Fb"
+    assert gh.vs_card_url("a/b", "c/d") == "https://ghfind.com/api/card/vs/a%2Fb/c%2Fd"
+
+
 def test_error_raises_with_code():
     rec = Recorder(lambda *a: (404, json.dumps({"error": "account_not_found"}), {}))
     gh = GhFind(transport=rec)
