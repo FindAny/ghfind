@@ -69,9 +69,9 @@ CATALOG: List[Capability] = [
     {
         "method": "roast",
         "api": ["POST /api/scan", "POST /api/roast"],
-        "summary": "Generate the human-facing roast report + AI-adjusted score.",
+        "summary": "Generate the human-facing roast report + score metadata.",
         "llm": True,
-        "response_semantics": "Presentation report: markdown, tags, roast_line, meta. LLM may adjust score by ±10.",
+        "response_semantics": "Presentation report: markdown, tags, roast_line, meta. The LLM writes prose from the deterministic score and never changes the number.",
         "agent_guidance": "Only for the human-facing report. Use scan/score/get_score for facts. Pass byo_key for your own model.",
     },
     {

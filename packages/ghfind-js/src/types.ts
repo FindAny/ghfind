@@ -234,7 +234,7 @@ export interface Percentile {
 export type ScoreSource = "indexed" | "quick" | "legacy_v5_v5_v3";
 export type ScoreCoverage = "quick" | "partial_public" | "complete_public" | "legacy";
 
-/** Meta emitted by the roast stream after the bounded ±10 LLM adjustment. */
+/** Meta emitted by the roast stream alongside the report text. */
 export interface RoastMeta {
   final_score: number;
   tier: Tier;

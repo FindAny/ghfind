@@ -61,10 +61,10 @@ export const catalog: Capability[] = [
   {
     method: "roast",
     api: ["POST /api/scan", "POST /api/roast"],
-    summary: "Generate the human-facing roast report + AI-adjusted score.",
+    summary: "Generate the human-facing roast report + score metadata.",
     llm: true,
     response_semantics:
-      "Presentation report: markdown roast, tags, roast_line, plus meta (final_score, tier, delta, percentile). The LLM may adjust the deterministic score by a bounded ±10.",
+      "Presentation report: markdown roast, tags, roast_line, plus meta (final_score, tier, delta, percentile). The LLM writes prose from the deterministic score and never changes the number.",
     agent_guidance:
       "Use only when you want the same report a human sees. Do not treat roast prose as independent factual evidence — use scan/score/getScore for facts. Pass byoKey to use your own model.",
   },

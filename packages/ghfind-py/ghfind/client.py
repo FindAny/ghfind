@@ -246,7 +246,7 @@ class GhFind:
         lang: Optional[str] = None,
         byo_key: Optional[ByoKey] = None,
     ) -> RoastResult:
-        """Generate the human-facing roast report + AI-adjusted score.
+        """Generate the human-facing roast report + score metadata.
 
         Pass ``scan`` to reuse one you already have, otherwise a fresh scan is run
         first. Pass ``byo_key`` to use your own OpenAI-compatible provider.

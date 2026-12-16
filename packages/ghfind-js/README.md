@@ -44,7 +44,7 @@ deterministic, no LLM). It's the cheapest path for you *and* for ghfind.
 | `score <user>` | Deterministic score; prints tier, sub-scores, percentile. | `GET /api/score/{u}` | no |
 | `scan <user>` | Full evidence payload (metrics, signals, red flags). Heavy — needs `--api-key` in prod. | `POST /api/scan` | no |
 | `verify <file\|->` | Recompute a saved scan's score locally; exit 3 on mismatch. Never touches the network. | — | no |
-| `roast <user>` | Human-facing roast report + AI-adjusted score. | `POST /api/scan` + `/api/roast` | yes\* |
+| `roast <user>` | Human-facing roast report + score metadata. | `POST /api/scan` + `/api/roast` | yes\* |
 | `vs <a> <b>` | Head-to-head verdict (winner deterministic). | `POST /api/vs-verdict` | yes\* |
 | `exists <user>` | Does this GitHub login exist? Runs on **your** IP, never touches ghfind. | `api.github.com` | no |
 | `search <query>` | Prefix autocomplete over scored accounts. | `GET /api/search-users` | no |
