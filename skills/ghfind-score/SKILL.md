@@ -20,18 +20,21 @@ developers by language, organization, and project.
 - Get a reproducible, auditable score instead of eyeballing stars/followers.
 - Compare two developers, or discover top developers in an ecosystem.
 
-## How to call it (no authentication required)
+## How to call it
 
-Deterministic score for one account:
+Deterministic score for one account (no authentication required):
 
 ```bash
 curl -s https://ghfind.com/api/score/{username}
 ```
 
-Full evidence payload (metrics, top repos, recent PRs, red flags):
+Full evidence payload (metrics, top repos, recent PRs, red flags). In production
+`POST /api/scan` requires an API token from <https://ghfind.com/integrations>
+sent as `Authorization: Bearer <token>`, or a browser Turnstile token:
 
 ```bash
 curl -s -X POST https://ghfind.com/api/scan \
+  -H 'Authorization: Bearer <api-token>' \
   -H 'Content-Type: application/json' \
   -d '{"username":"{username}"}'
 ```
