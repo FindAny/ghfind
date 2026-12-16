@@ -74,6 +74,19 @@ def test_verify_scan_lists_mismatched_fields():
     assert check["differences"][0] == {"field": "final_score", "server": scoring["final_score"] + 7, "local": scoring["final_score"]}
 
 
+def test_verify_scan_reports_risk_evidence_mismatches():
+    metrics = _empty_metrics()
+    scoring = score_metrics(metrics)
+    tampered = {
+        **scoring,
+        "risk_assessment": {**scoring["risk_assessment"], "applied_penalty": 1},
+        "risk_notes": scoring["risk_notes"][:1],
+    }
+    check = verify_scan({"metrics": metrics, "scoring": tampered})
+    assert check["verified"] is False
+    assert [d["field"] for d in check["differences"]] == ["risk_assessment", "risk_notes"]
+
+
 def test_verify_scan_survives_json_round_trip():
     metrics = _empty_metrics(followers=300, total_stars=1500, merged_pr_count=12)
     scan = json.loads(json.dumps({"metrics": metrics, "scoring": score_metrics(metrics)}))

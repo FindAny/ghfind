@@ -85,6 +85,21 @@ describe("ghfind/local", () => {
     expect(check.differences[0]).toMatchObject({ server: scoring.final_score + 7, local: scoring.final_score });
   });
 
+  it("verifyScan checks risk evidence and notes", () => {
+    const metrics = emptyMetrics();
+    const scoring = scoreMetrics(metrics);
+    const check = verifyScan({
+      metrics,
+      scoring: {
+        ...scoring,
+        risk_assessment: { ...scoring.risk_assessment!, applied_penalty: 1 },
+        risk_notes: scoring.risk_notes?.slice(0, 1),
+      },
+    });
+    expect(check.verified).toBe(false);
+    expect(check.differences.map((d) => d.field)).toEqual(["risk_assessment", "risk_notes"]);
+  });
+
   it("verifyScan rejects payloads without evidence", () => {
     expect(() => verifyScan({ scoring: scoreMetrics(emptyMetrics()) } as never)).toThrow(/metrics/);
   });

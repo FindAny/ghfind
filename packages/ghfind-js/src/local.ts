@@ -30,7 +30,7 @@ export function scoreMetrics(metrics: RawMetrics): Scoring {
 }
 
 export interface ScoreDifference {
-  /** `final_score`, `base_score`, `total_penalty`, `tier` or `sub_scores.<name>`. */
+  /** A top-level scoring field or `sub_scores.<name>`. */
   field: string;
   server: unknown;
   local: unknown;
@@ -48,6 +48,26 @@ const NUMERIC_TOLERANCE = 1e-9;
 
 function same(a: unknown, b: unknown): boolean {
   if (typeof a === "number" && typeof b === "number") return Math.abs(a - b) <= NUMERIC_TOLERANCE;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((value, index) => same(value, b[index]))
+    );
+  }
+  if (a && b && typeof a === "object" && typeof b === "object") {
+    const left = a as Record<string, unknown>;
+    const right = b as Record<string, unknown>;
+    const leftKeys = Object.keys(left).filter((key) => left[key] !== undefined);
+    const rightKeys = Object.keys(right).filter((key) => right[key] !== undefined);
+    return (
+      leftKeys.length === rightKeys.length &&
+      leftKeys.every(
+        (key) => Object.prototype.hasOwnProperty.call(right, key) && same(left[key], right[key]),
+      )
+    );
+  }
   return a === b;
 }
 
@@ -64,7 +84,15 @@ export function verifyScan(scan: Pick<ScanResult, "metrics" | "scoring">): ScanV
   const local = scoreMetrics(scan.metrics);
   const server = scan.scoring;
   const differences: ScoreDifference[] = [];
-  for (const field of ["final_score", "base_score", "total_penalty", "tier"] as const) {
+  for (const field of [
+    "final_score",
+    "base_score",
+    "total_penalty",
+    "tier",
+    "red_flags",
+    "risk_assessment",
+    "risk_notes",
+  ] as const) {
     if (!same(server[field], local[field])) differences.push({ field, server: server[field], local: local[field] });
   }
   const names = new Set([...Object.keys(server.sub_scores ?? {}), ...Object.keys(local.sub_scores)]);
