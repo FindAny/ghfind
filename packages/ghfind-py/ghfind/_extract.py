@@ -21,8 +21,8 @@ from ._score import log_ratio
 README_PROMPT_SUMMARY_LIMIT = 1500
 
 IMPACT_COMMIT_MIN = 2
-PRESTIGE_COMMIT_FULL_AT = 10
-PRESTIGE_MERGED_PR_FULL_AT = 3
+PRESTIGE_COMMIT_FULL_AT = 40
+PRESTIGE_MERGED_PR_FULL_AT = 12
 # ``commitContributionsByRepository`` only reports commits after they land on
 # the upstream default branch (or gh-pages). This is sufficient landing evidence
 # for canonical projects whose official flow does not mark a GitHub PR MERGED.
@@ -415,12 +415,20 @@ def _has_doc_like_topic(repo: Dict[str, Any]) -> bool:
     )
 
 
-def compute_closed_pr_breakdown(nodes: List[Dict[str, Any]], total: int, login_lower: str) -> Dict[str, int]:
+def compute_closed_pr_breakdown(
+    nodes: List[Dict[str, Any]],
+    total: int,
+    login_lower: str,
+    workflow_landed_ids=None,
+) -> Dict[str, int]:
+    landed_ids = set(workflow_landed_ids or ())
     maintainer_closed = 0
     self_closed_external = 0
     self_closed_own_repo = 0
     unknown_closed = max(0, total - len(nodes))
     for node in nodes:
+        if node.get("id") and node["id"] in landed_ids:
+            continue
         author = ((node.get("author") or {}).get("login") or login_lower).lower()
         repo_owner = ((node.get("repository") or {}).get("owner") or {}).get("login")
         repo_owner = (repo_owner or "").lower()
@@ -440,7 +448,7 @@ def compute_closed_pr_breakdown(nodes: List[Dict[str, Any]], total: int, login_l
         else:
             maintainer_closed += 1
     return {
-        "closed_unmerged_pr_count": total,
+        "closed_unmerged_pr_count": max(0, total - len(landed_ids)),
         "maintainer_closed_unmerged_pr_count": maintainer_closed,
         "self_closed_external_pr_count": self_closed_external,
         "self_closed_own_repo_pr_count": self_closed_own_repo,
@@ -498,7 +506,7 @@ def is_ecosystem_impact_pr(pr: Dict[str, Any], login_lower: str, repos=None) -> 
     if not owner or owner == login_lower or pr['trivial']:
         return False
     for r in repos or []:
-        if r['repo'].lower() == repo.lower() and is_own_impact_repo(r, login_lower):
+        if r['repo'].lower() == repo.lower() and is_own_impact_repo(r, login_lower) and project_share(r) >= 1:
             return has_attributed_creator_star_credit(r, login_lower) and _passes_impact_repo_gates(r, login_lower) and (r['stars'] >= 5000 or not _is_doc_or_resource_repo(r))
     return pr['repo_stars'] >= 200
 
@@ -569,11 +577,17 @@ def is_doc_like_impact_pr(pr: Dict[str, Any]) -> bool:
     return doc_like > 0 and (core_code == 0 or doc_like / len(files) >= 0.6)
 
 
-def compute_impact_quality_signals(recent_prs: List[Dict[str, Any]], impact_pr_count: int, login_lower: str, repos=None) -> Dict[str, Any]:
+def compute_impact_quality_signals(
+    recent_prs: List[Dict[str, Any]],
+    impact_pr_count: int,
+    login_lower: str,
+    workflow_landed_impact_pr_count: int = 0,
+    repos=None,
+) -> Dict[str, Any]:
     verified = [p for p in recent_prs if is_ecosystem_impact_pr(p, login_lower, repos)]
     doc_like_count = sum(1 for p in verified if is_doc_like_impact_pr(p))
     core_count = len(verified) - doc_like_count
-    unverified = max(0, impact_pr_count - len(verified))
+    unverified = max(0, impact_pr_count - len(verified) - workflow_landed_impact_pr_count)
     repo_counts: Dict[str, int] = {}
     for pr in verified:
         repo = pr["repo"].lower()
@@ -871,4 +885,3 @@ def impact_code_sample(prs):
         share = pr_presentation_share(pr)
         code += 1-share if share is not None else int(not is_doc_like_impact_pr(pr))
     return dict(pr_sample=len(sample), code_pr_sample=code)
-
