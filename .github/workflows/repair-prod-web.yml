@@ -16,6 +16,7 @@ on:
     branches: [main]
 
 permissions:
+  actions: read
   contents: read
 
 concurrency:
@@ -47,9 +48,14 @@ jobs:
           app-id: ${{ vars.RELEASE_BOT_APP_ID }}
           private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
           require-manifest: true
-      - name: Resolve the deploy-branch release commit
+      - name: Require the current tested deploy commit
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           sha="$(git rev-parse HEAD)"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/deploy" --jq .object.sha)" = "$sha"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$sha&event=push" --jq '[.workflow_runs[] | select(.head_branch == "deploy" and .conclusion == "success")] | length > 0')" = true
           echo "RELEASE_SHA=$sha" >> "$GITHUB_ENV"
 
       - uses: pnpm/action-setup@v4
