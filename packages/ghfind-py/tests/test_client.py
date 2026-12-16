@@ -65,6 +65,41 @@ def test_scan_follows_accepted_job_location():
     ]
 
 
+def test_scan_waits_for_slow_background_job(monkeypatch):
+    import ghfind.client as client_module
+
+    class FakeTime:
+        def __init__(self):
+            self.now = 0.0
+
+        def monotonic(self):
+            return self.now
+
+        def sleep(self, seconds):
+            self.now += seconds
+
+    monkeypatch.setattr(client_module, "time", FakeTime())
+    polls = {"n": 0}
+
+    def handler(method, url, headers, body):
+        if url.endswith("/api/scan"):
+            return (202, json.dumps({"error": "scan_pending"}),
+                    {"location": "/api/scan?username=octocat"})
+        polls["n"] += 1
+        if polls["n"] < 190:
+            return (202, json.dumps({"status": {"state": "running"}}), {})
+        return (200, json.dumps({
+            "metrics": {"username": "octocat"},
+            "scoring": {"final_score": 42},
+        }), {})
+
+    rec = Recorder(handler)
+    gh = GhFind("https://ghfind.com", transport=rec)
+    result = gh.scan("octocat")
+    assert result["scoring"]["final_score"] == 42
+    assert polls["n"] == 190
+
+
 def test_score_returns_scoring_block():
     rec = Recorder(lambda *a: (200, json.dumps({"scoring": {"final_score": 42, "tier": "NPC"}}), {}))
     gh = GhFind(transport=rec)

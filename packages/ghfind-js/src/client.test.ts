@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { GhFind, GhFindError } from "./client.js";
 import type { FetchLike } from "./client.js";
 import type { ScorePayload } from "./types.js";
@@ -116,6 +116,45 @@ describe("GhFind", () => {
       "https://ghfind.com/api/scan",
       "https://ghfind.com/api/scan/jobs/job_aaaaaaaaaaaaaaaa",
     ]);
+  });
+
+  it("keeps polling a 202 scan past the interactive deadline", async () => {
+    vi.useFakeTimers();
+    try {
+      let polls = 0;
+      const { fetch, calls } = fakeFetch((url) => {
+        if (url.endsWith("/api/scan")) {
+          return {
+            status: 202,
+            json: { error: "scan_pending" },
+            headers: { location: "/api/scan?username=octocat" },
+          };
+        }
+        polls++;
+        if (polls < 38) {
+          return {
+            status: 202,
+            json: { error: "scan_pending" },
+            headers: { "retry-after": "5" },
+          };
+        }
+        return {
+          json: {
+            metrics: { username: "octocat" },
+            scoring: { final_score: 42 },
+          },
+        };
+      });
+      const gh = new GhFind({ host: "https://ghfind.com", fetch });
+      const pending = gh.scan("octocat");
+      await vi.advanceTimersByTimeAsync(185_000);
+      const result = await pending;
+      expect(result.scoring.final_score).toBe(42);
+      expect(polls).toBe(38);
+      expect(calls).toHaveLength(39);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("score returns only the scoring block", async () => {

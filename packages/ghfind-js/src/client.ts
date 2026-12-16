@@ -17,7 +17,9 @@ const ROAST_META_HEADER = "x-roast-meta";
 const FRAME = "\x1f";
 const DEFAULT_HOST = "https://ghfind.com";
 const GITHUB_API = "https://api.github.com";
-const SCAN_JOB_TIMEOUT_MS = 180_000;
+// The server keeps collecting after a 202 for up to 300s and the web client
+// polls for 6 minutes; match that window so large-account scans can finish.
+const SCAN_JOB_TIMEOUT_MS = 360_000;
 const SCAN_JOB_POLL_MS = 5_000;
 
 export type FetchLike = (
