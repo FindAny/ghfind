@@ -22,11 +22,10 @@ type HTTPDoer interface {
 }
 
 type Client struct {
-	Host           string
-	APIKey         string
-	TurnstileToken string
-	GitHubToken    string
-	HTTP           HTTPDoer
+	Host        string
+	APIKey      string
+	GitHubToken string
+	HTTP        HTTPDoer
 }
 
 type APIError struct {
@@ -50,19 +49,15 @@ type RoastResult struct {
 
 func NewClient(opts globalOptions) Client {
 	return Client{
-		Host:           strings.TrimRight(opts.Host, "/"),
-		APIKey:         opts.APIKey,
-		TurnstileToken: opts.TurnstileToken,
-		GitHubToken:    opts.GitHubToken,
-		HTTP:           &http.Client{Timeout: 180 * time.Second},
+		Host:        strings.TrimRight(opts.Host, "/"),
+		APIKey:      opts.APIKey,
+		GitHubToken: opts.GitHubToken,
+		HTTP:        &http.Client{Timeout: 180 * time.Second},
 	}
 }
 
 func (c Client) Scan(ctx context.Context, username string) (map[string]any, error) {
 	body := map[string]any{"username": username}
-	if c.TurnstileToken != "" {
-		body["turnstileToken"] = c.TurnstileToken
-	}
 	var result map[string]any
 	if err := c.postJSON(ctx, "/api/scan", body, &result); err != nil {
 		return nil, err
