@@ -383,6 +383,9 @@ UPDATE 两条路径），下次查看会在 v12 下按 v20 分项重新生成，
 
 ## 11. 发布冻结
 
+**已解除**：负责人批准后，ghfind-server #73 删除了 `config/release-freeze.json`（2026-12-16）；#69 的
+`versions:check` 对 score v20 通过。以下是解除前的条件记录。
+
 `config/release-freeze.json` 钉住 previous v19/v12/v7、target v19/v12/v8、回退 v19/v12/v7；文件存在时任何版本
 漂移都让 `releaseFreezeErrors` 失败，所以 #69 的 `versions:check` 与冻结测试现在是预期失败。解除条件（文件内
 `liftWhen`）：`score_release_fallbacks` 只存运行引用、不复制快照，且扫描历史清理完成；解除方式是负责人单独开 PR
@@ -413,7 +416,7 @@ UPDATE 两条路径），下次查看会在 v12 下按 v20 分项重新生成，
 
 顺序：
 
-1. 负责人合并只删冻结文件的 PR。
+1. 负责人合并只删冻结文件的 PR（已完成：server #73）。
 2. 发布 A：合并 hub #710、server #69、frontend#49；hub 与 server 的组件钉点必须在**同一个**部署清单提交里前进
    （只前进 hub 会在 v19 标签下算出 v20 分数）。前端同批或紧随其后（不能先于后端显示 5/32）。
 3. 移动端：`apps/mobile` 有自己的规则文案、预览数据与满分读取（`DimensionStarChart`、`MobileScoreRadar`、
