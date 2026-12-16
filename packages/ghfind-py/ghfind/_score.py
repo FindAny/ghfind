@@ -228,6 +228,84 @@ def _clamp01(value: float) -> float:
     return max(0.0, min(1.0, value))
 
 
+# v20 review stewardship. Constants mirror scoring/src/score.ts.
+REVIEW_PRESTIGE_LOG10_FLOOR = 1.5
+REVIEW_PRESTIGE_LOG10_SPAN = 2.5
+REVIEW_LANDED_MULTIPLE = 8
+REVIEW_REPO_CODE_FULL_AT = 10
+REVIEW_EFFECTIVE_SCALE = 160
+REVIEW_ACCOUNT_CODE_FULL_AT = 30
+REVIEW_POINTS_MAX = 4
+
+
+def _smooth_step(value: float) -> float:
+    x = _clamp01(value)
+    return x * x * (3 - 2 * x)
+
+
+def _finite(value: Any) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        return 0.0
+    return float(value)
+
+
+def review_repo_prestige(stars: float) -> float:
+    s = max(0.0, _finite(stars))
+    return _smooth_step((math.log10(s + 1) - REVIEW_PRESTIGE_LOG10_FLOOR) / REVIEW_PRESTIGE_LOG10_SPAN)
+
+
+def effective_reviews(m: Mapping[str, Any]) -> float:
+    best: Dict[str, float] = {}
+    for r in m.get("review_repos") or []:
+        if not r or not isinstance(r.get("repo"), str):
+            continue
+        reviewed = max(0.0, _finite(r.get("reviewed_prs")))
+        landed = max(0.0, _finite(r.get("landed")))
+        counted = min(reviewed, REVIEW_LANDED_MULTIPLE * landed)
+        value = review_repo_prestige(r.get("stars")) * _smooth_step(landed / REVIEW_REPO_CODE_FULL_AT) * counted
+        key = r["repo"].lower()
+        best[key] = max(best.get(key, 0.0), value)
+    return sum(best.values())
+
+
+def review_stewardship(m: Mapping[str, Any]) -> float:
+    effective = effective_reviews(m)
+    if not effective > 0:
+        return 0.0
+    signal = 1 - math.exp(-effective / REVIEW_EFFECTIVE_SCALE)
+    code = max(max(0, m["merged_pr_count"]), max(0, _nz(m.get("impact_commit_count"), 0)) / 4)
+    return signal * _smooth_step(code / REVIEW_ACCOUNT_CODE_FULL_AT)
+
+
+def review_contribution_points(m: Mapping[str, Any]) -> float:
+    return REVIEW_POINTS_MAX * review_stewardship(m)
+
+
+def contribution_ceiling_v20(m: Mapping[str, Any]) -> float:
+    ceiling = contribution_evidence_ceiling(m)
+    if not math.isfinite(ceiling) or ceiling >= 27:
+        return ceiling
+    return ceiling + (27 - ceiling) * review_stewardship(m)
+
+
+def follow_ratio_points(followers: float, following: float) -> float:
+    if following > 2000 and followers < following * 0.3:
+        return 0.0
+    if following == 0:
+        return 3.0 if followers > 0 else 0.0
+    ratio = followers / following
+    return 3 if ratio >= 2 else 2 if ratio >= 1 else 1.5 if ratio >= 0.5 else 1
+
+
+def follow_ratio_relief(followers: float, following: float, work_points: float) -> float:
+    if not following > 0 or not followers > 0:
+        return 0.0
+    mass = _smooth_step(math.log10(followers + 1) - 2)
+    ratio_gate = _smooth_step(followers / following / 0.3)
+    work = _smooth_step((work_points - 15) / 25)
+    return 3 * mass * ratio_gate * work
+
+
 def impact_substance(m: Mapping[str, Any]) -> float:
     trivial_count = max(0, _nz(m.get("external_trivial_pr_count"), 0))
     sample = max(0, _nz(m.get("recent_merged_pr_sample"), 0))
@@ -442,10 +520,11 @@ def score(m: Mapping[str, Any]) -> Dict[str, Any]:
         + acceptance - doc_like_pr_volume_discount(m, acceptance)
         + issue_pts
         + high_impact_core_pr_bonus(m) * (1-(1-presentation_discount(m))*.8)
+        + review_contribution_points(m)
         - author_self_closed_external_penalty(m)
     )
     sub["contribution_quality"] = round(
-        saturate_toward(max(0, contribution_quality_raw), contribution_evidence_ceiling(m)),
+        saturate_toward(max(0, contribution_quality_raw), contribution_ceiling_v20(m)),
         1,
     )
 
@@ -466,13 +545,11 @@ def score(m: Mapping[str, Any]) -> Dict[str, Any]:
     follower_pts = log_ratio(m["followers"], 2000) * 5
     following = m["following"]
     followers = m["followers"]
-    if following > 2000 and followers < following * 0.3:
-        ratio_pts = 0.0
-    elif following == 0:
-        ratio_pts = 3.0 if followers > 0 else 0.0
-    else:
-        ratio = followers / following
-        ratio_pts = 3 if ratio >= 2 else 2 if ratio >= 1 else 1.5 if ratio >= 0.5 else 1
+    work_points = sub["original_project_quality"] + sub["contribution_quality"] + sub["ecosystem_impact"]
+    ratio_pts = max(
+        follow_ratio_points(followers, following),
+        follow_ratio_relief(followers, following, work_points),
+    )
     community_raw = follower_pts + ratio_pts
     sub["community_influence"] = round(
         min(community_raw, 2.5) if _has_social_only_dormant_signal(m) else community_raw, 1

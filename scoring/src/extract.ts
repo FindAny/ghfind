@@ -11,7 +11,7 @@ import { prPresentationShare } from "./presentation-concentration";
 import { RECENT_MAINTENANCE_DAYS, coCreatorShare, projectShare } from "./co-creator";
 import type { CoCreatorFacts } from "./co-creator";
 import { logRatio, starEngagementMultiplier } from "./score";
-import type { ImpactRepo, ReadmeFeatures, RecentPr, TopRepo } from "./types";
+import type { ImpactRepo, ReadmeFeatures, RecentPr, ReviewRepo, TopRepo } from "./types";
 
 const README_PROMPT_SUMMARY_LIMIT = 1500;
 
@@ -49,6 +49,31 @@ function meaningfulText(value: string | null | undefined): string {
 
 export function repoDisplayName(repo: TopRepo): string {
   return repo.name_with_owner ?? repo.name;
+}
+
+/**
+ * v20 review evidence from attributed top repos. Reuses the `reviewed_prs`
+ * count the co-creator probe already fetched (no extra API calls). Only
+ * attributed repositories qualify: attribution already required substantive
+ * authored code there. Repos without a review count are omitted (unknown).
+ */
+export function reviewReposFromTopRepos(repos: TopRepo[]): ReviewRepo[] {
+  const out: ReviewRepo[] = [];
+  for (const repo of repos) {
+    const facts = repo.co_creator_facts;
+    if (!repo.attributed_original || !facts) continue;
+    const reviewed = facts.reviewed_prs;
+    if (typeof reviewed !== "number" || !Number.isFinite(reviewed) || reviewed <= 0) continue;
+    const merged = Math.max(0, facts.user_merged_prs ?? 0);
+    const commits = Math.max(0, facts.user_commits ?? 0);
+    out.push({
+      repo: repoDisplayName(repo),
+      stars: Math.max(0, repo.stars ?? 0),
+      reviewed_prs: reviewed,
+      landed: merged + commits / 4,
+    });
+  }
+  return out;
 }
 
 function isLikelyPlaceholderProject(repo: TopRepo, loginLower: string): boolean {

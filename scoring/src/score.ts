@@ -218,6 +218,108 @@ export function contributionEvidenceCeiling(m: RawMetrics): number {
   return softMin(bounds, 6);
 }
 
+function smoothStep(value: number): number {
+  const x = Math.max(0, Math.min(1, value));
+  return x * x * (3 - 2 * x);
+}
+
+/** Review prestige is zero below ~30★ and full at 10k★ (log-star smoothstep). */
+export const REVIEW_PRESTIGE_LOG10_FLOOR = 1.5;
+export const REVIEW_PRESTIGE_LOG10_SPAN = 2.5;
+/** Reviews counted per repo are capped at this multiple of the user's own landed work there. */
+export const REVIEW_LANDED_MULTIPLE = 8;
+/** Landed work (merged PRs + commits/4) in a repo needed for its reviews to count fully. */
+export const REVIEW_REPO_CODE_FULL_AT = 10;
+/** Effective reviews for 63% of the review signal. Twice the 80 landings of the
+ * recognition bound: one prestige-weighted review is worth half a landed PR. */
+export const REVIEW_EFFECTIVE_SCALE = 160;
+/** Account-level code volume (merged PRs, or impact commits/4) for full review credit. */
+export const REVIEW_ACCOUNT_CODE_FULL_AT = 30;
+/** Raw contribution points review work can add (a quarter of PR volume's 16). */
+export const REVIEW_POINTS_MAX = 4;
+
+/** 0..1 prestige of a repository for review credit. */
+export function reviewRepoPrestige(stars: number): number {
+  const s = Math.max(0, Number.isFinite(stars) ? stars : 0);
+  return smoothStep((Math.log10(s + 1) - REVIEW_PRESTIGE_LOG10_FLOOR) / REVIEW_PRESTIGE_LOG10_SPAN);
+}
+
+/**
+ * Prestige-weighted reviews of other people's PRs. Per repo the count is capped
+ * at 8x the user's own landed work there and fades in with that work, so
+ * reviews never stand without code in the same repository. Duplicate repo rows
+ * keep the strongest. Missing evidence is zero.
+ */
+export function effectiveReviews(m: RawMetrics): number {
+  const best = new Map<string, number>();
+  for (const r of m.review_repos ?? []) {
+    if (!r || typeof r.repo !== "string") continue;
+    const reviewed = Math.max(0, Number.isFinite(r.reviewed_prs) ? r.reviewed_prs : 0);
+    const landed = Math.max(0, Number.isFinite(r.landed) ? r.landed : 0);
+    const counted = Math.min(reviewed, REVIEW_LANDED_MULTIPLE * landed);
+    const value = reviewRepoPrestige(r.stars) * smoothStep(landed / REVIEW_REPO_CODE_FULL_AT) * counted;
+    const key = r.repo.toLowerCase();
+    best.set(key, Math.max(best.get(key) ?? 0, value));
+  }
+  let total = 0;
+  for (const value of best.values()) total += value;
+  return total;
+}
+
+/**
+ * 0..1 review stewardship: saturating review signal times an account-level
+ * code gate, so review counts alone cannot carry an account without authored work.
+ */
+export function reviewStewardship(m: RawMetrics): number {
+  const effective = effectiveReviews(m);
+  if (!(effective > 0)) return 0;
+  const signal = 1 - Math.exp(-effective / REVIEW_EFFECTIVE_SCALE);
+  const code = Math.max(Math.max(0, m.merged_pr_count), Math.max(0, m.impact_commit_count ?? 0) / 4);
+  return signal * smoothStep(code / REVIEW_ACCOUNT_CODE_FULL_AT);
+}
+
+/** v20 raw contribution points for reviewing others' PRs (0..4). */
+export function reviewContributionPoints(m: RawMetrics): number {
+  return REVIEW_POINTS_MAX * reviewStewardship(m);
+}
+
+/**
+ * v20 ceiling: review stewardship closes the gap between the v19 evidence
+ * ceiling and the dimension maximum. Reviewing a popular project's incoming
+ * PRs is the independent adoption the v19 prestige/recognition bounds ask for.
+ * Never lower than the v19 ceiling.
+ */
+export function contributionCeilingV20(m: RawMetrics): number {
+  const ceiling = contributionEvidenceCeiling(m);
+  const max = SUBSCORE_MAX.contribution_quality;
+  if (!Number.isFinite(ceiling) || ceiling >= max) return ceiling;
+  return ceiling + (max - ceiling) * reviewStewardship(m);
+}
+
+/** v19 follower/following ratio points (0..3), including the follow-farm zero. */
+export function followRatioPoints(followers: number, following: number): number {
+  if (following > 2000 && followers < following * 0.3) return 0.0;
+  if (following === 0) return followers > 0 ? 3.0 : 0.0;
+  const ratio = followers / following;
+  return ratio >= 2 ? 3 : ratio >= 1 ? 2 : ratio >= 0.5 ? 1.5 : 1;
+}
+
+/**
+ * v20 relief for the ratio rule. The ratio targets follow-for-follow farming;
+ * a maintainer who follows many people but has a substantial audience and a
+ * real work record is not that pattern. Relief needs all three:
+ *  - follower mass: 0 at ~100 followers, full at ~1000 (log smoothstep);
+ *  - ratio gate: fades below a 0.3 followers/following ratio, the v19 farm line;
+ *  - work: original + contribution + ecosystem points, 0 at 15, full at 40 (of 65).
+ */
+export function followRatioRelief(followers: number, following: number, workPoints: number): number {
+  if (!(following > 0) || !(followers > 0)) return 0;
+  const mass = smoothStep(Math.log10(followers + 1) - 2);
+  const ratioGate = smoothStep(followers / following / 0.3);
+  const work = smoothStep((workPoints - 15) / 25);
+  return 3 * mass * ratioGate * work;
+}
+
 /**
  * v18 hard cap, retained so tests can show the cliff this release removes.
  * Same prestige and recognition curves; combines them with `min`.
@@ -472,12 +574,14 @@ export function score(m: RawMetrics): Scoring {
     ownPrCommunityCredit(m) +
     acceptance - docLikePrVolumeDiscount(m, acceptance) +
     issuePts +
-    highImpactCorePrBonus(m) * (1 - (1 - presentationDiscount(m)) * 0.8) -
+    highImpactCorePrBonus(m) * (1 - (1 - presentationDiscount(m)) * 0.8) +
+    reviewContributionPoints(m) -
     authorSelfClosedExternalPenalty(m);
   // Soft saturation toward the evidence ceiling. A large raw approaches the
-  // ceiling without the v18 hard min() cut.
+  // ceiling without the v18 hard min() cut. v20 review stewardship lifts the
+  // ceiling toward the dimension maximum; without review evidence it is v19's.
   sub.contribution_quality = roundHalfEven(
-    saturateToward(Math.max(0, contributionQualityRaw), contributionEvidenceCeiling(m)),
+    saturateToward(Math.max(0, contributionQualityRaw), contributionCeilingV20(m)),
     1,
   );
 
@@ -501,15 +605,14 @@ export function score(m: RawMetrics): Scoring {
   const followerPts = logRatio(m.followers, 2000) * 5;
   const following = m.following;
   const followers = m.followers;
-  let ratioPts: number;
-  if (following > 2000 && followers < following * 0.3) {
-    ratioPts = 0.0;
-  } else if (following === 0) {
-    ratioPts = followers > 0 ? 3.0 : 0.0;
-  } else {
-    const ratio = followers / following;
-    ratioPts = ratio >= 2 ? 3 : ratio >= 1 ? 2 : ratio >= 0.5 ? 1.5 : 1;
-  }
+  // v20: the ratio rule keeps its v19 value unless an established audience
+  // plus a real work record earns relief; relief never lowers the v19 points.
+  const workPoints =
+    sub.original_project_quality + sub.contribution_quality + sub.ecosystem_impact;
+  const ratioPts = Math.max(
+    followRatioPoints(followers, following),
+    followRatioRelief(followers, following, workPoints),
+  );
   const communityRaw = followerPts + ratioPts;
   sub.community_influence = roundHalfEven(
     hasSocialOnlyDormantSignal(m) ? Math.min(communityRaw, 2.5) : communityRaw,

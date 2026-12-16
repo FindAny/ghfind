@@ -86,6 +86,27 @@ def _repo_display_name(repo: Dict[str, Any]) -> str:
     return repo.get("name_with_owner") or repo["name"]
 
 
+def review_repos_from_top_repos(repos: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """v20 review evidence: attributed repos with a positive co-creator `reviewed_prs`."""
+    out: List[Dict[str, Any]] = []
+    for repo in repos:
+        facts = repo.get("co_creator_facts")
+        if not repo.get("attributed_original") or not facts:
+            continue
+        reviewed = facts.get("reviewed_prs")
+        if isinstance(reviewed, bool) or not isinstance(reviewed, (int, float)) or not math.isfinite(reviewed) or reviewed <= 0:
+            continue
+        merged = max(0, facts.get("user_merged_prs") or 0)
+        commits = max(0, facts.get("user_commits") or 0)
+        out.append({
+            "repo": _repo_display_name(repo),
+            "stars": max(0, repo.get("stars") or 0),
+            "reviewed_prs": reviewed,
+            "landed": merged + commits / 4,
+        })
+    return out
+
+
 def _is_likely_placeholder_project(repo: Dict[str, Any], login_lower: str) -> bool:
     name = repo["name"].lower()
     if not repo.get("attributed_original") and name == login_lower:

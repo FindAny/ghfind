@@ -27,3 +27,11 @@ type ImpactRepo struct {
 	Commits float64 `json:"commits"`
 	PRs     float64 `json:"prs"`
 }
+
+// ReviewRepo is v20 review evidence for one attributed repository.
+type ReviewRepo struct {
+	Repo        string  `json:"repo"`
+	Stars       float64 `json:"stars"`
+	ReviewedPRs float64 `json:"reviewed_prs"`
+	Landed      float64 `json:"landed"`
+}

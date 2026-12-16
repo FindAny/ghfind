@@ -3,6 +3,7 @@ package scoring
 import (
 	"fmt"
 	"math"
+	"strings"
 )
 
 // RawMetrics is the wire contract used by the existing Node collector and the
@@ -91,6 +92,8 @@ type RawMetrics struct {
 	ImpactRepoCount                           *float64     `json:"impact_repo_count,omitempty"`
 	ImpactRepos                               []ImpactRepo `json:"impact_repos,omitempty"`
 	ImpactCommitCount                         *float64     `json:"impact_commit_count,omitempty"`
+	ReviewRepos                               []ReviewRepo `json:"review_repos,omitempty"`
+	PRReviewContributionsLastYear             *float64     `json:"pr_review_contributions_last_year,omitempty"`
 	CommitContributionAggregationUnavailable  bool         `json:"commit_contribution_aggregation_unavailable"`
 	MergedPRContributionAggregationIncomplete bool         `json:"merged_pr_contribution_aggregation_incomplete"`
 	StarInflationSuspect                      bool         `json:"star_inflation_suspect"`
@@ -428,6 +431,112 @@ func saturateToward(raw, ceiling float64) float64 {
 
 func clampUnit(value float64) float64 { return max(0, min(1, value)) }
 
+// v20 review stewardship. Constants mirror scoring/src/score.ts.
+const (
+	reviewPrestigeLog10Floor = 1.5
+	reviewPrestigeLog10Span  = 2.5
+	reviewLandedMultiple     = 8.0
+	reviewRepoCodeFullAt     = 10.0
+	reviewEffectiveScale     = 160.0
+	reviewAccountCodeFullAt  = 30.0
+	reviewPointsMax          = 4.0
+)
+
+func smoothStep(value float64) float64 {
+	x := clampUnit(value)
+	return x * x * (3 - 2*x)
+}
+
+func finiteOrZero(value float64) float64 {
+	if math.IsNaN(value) || math.IsInf(value, 0) {
+		return 0
+	}
+	return value
+}
+
+func reviewRepoPrestige(stars float64) float64 {
+	s := max(0, finiteOrZero(stars))
+	return smoothStep((math.Log10(s+1) - reviewPrestigeLog10Floor) / reviewPrestigeLog10Span)
+}
+
+func effectiveReviews(m RawMetrics) float64 {
+	best := map[string]float64{}
+	order := []string{}
+	for _, r := range m.ReviewRepos {
+		reviewed := max(0, finiteOrZero(r.ReviewedPRs))
+		landed := max(0, finiteOrZero(r.Landed))
+		counted := min(reviewed, reviewLandedMultiple*landed)
+		value := reviewRepoPrestige(r.Stars) * smoothStep(landed/reviewRepoCodeFullAt) * counted
+		key := strings.ToLower(r.Repo)
+		if prev, ok := best[key]; ok {
+			best[key] = max(prev, value)
+		} else {
+			best[key] = value
+			order = append(order, key)
+		}
+	}
+	total := 0.0
+	for _, key := range order {
+		total += best[key]
+	}
+	return total
+}
+
+func reviewStewardship(m RawMetrics) float64 {
+	effective := effectiveReviews(m)
+	if !(effective > 0) {
+		return 0
+	}
+	signal := 1 - math.Exp(-effective/reviewEffectiveScale)
+	code := max(max(0, m.MergedPRCount), max(0, valueOrZero(m.ImpactCommitCount))/4)
+	return signal * smoothStep(code/reviewAccountCodeFullAt)
+}
+
+func reviewContributionPoints(m RawMetrics) float64 {
+	return reviewPointsMax * reviewStewardship(m)
+}
+
+func contributionCeilingV20(m RawMetrics) float64 {
+	ceiling := contributionEvidenceCeiling(m)
+	if math.IsInf(ceiling, 0) || math.IsNaN(ceiling) || ceiling >= 27 {
+		return ceiling
+	}
+	return ceiling + (27-ceiling)*reviewStewardship(m)
+}
+
+func followRatioPoints(followers, following float64) float64 {
+	if following > 2000 && followers < following*0.3 {
+		return 0
+	}
+	if following == 0 {
+		if followers > 0 {
+			return 3
+		}
+		return 0
+	}
+	ratio := followers / following
+	switch {
+	case ratio >= 2:
+		return 3
+	case ratio >= 1:
+		return 2
+	case ratio >= 0.5:
+		return 1.5
+	default:
+		return 1
+	}
+}
+
+func followRatioRelief(followers, following, workPoints float64) float64 {
+	if !(following > 0) || !(followers > 0) {
+		return 0
+	}
+	mass := smoothStep(math.Log10(followers+1) - 2)
+	ratioGate := smoothStep(followers / following / 0.3)
+	work := smoothStep((workPoints - 15) / 25)
+	return 3 * mass * ratioGate * work
+}
+
 func impactSubstance(m RawMetrics) float64 {
 	trivialCount := max(0, m.ExternalTrivialPRCount)
 	sample := max(0, m.RecentMergedPRSample)
@@ -629,8 +738,8 @@ func Score(m RawMetrics) Scoring {
 		acceptance = m.MergedPRCount * 1.2
 	}
 	acceptance = min(acceptance, 6)
-	contributionRaw := prVolume + ownPRCommunityCredit(m) + acceptance - docLikePRVolumeDiscount(m, acceptance) + LogRatio(m.IssuesCreated, 100)*5 + highImpactCorePRBonus(m)*(1-(1-presentationDiscount(m))*.8)
-	sub.ContributionQuality = roundToEven(saturateToward(max(0, contributionRaw), contributionEvidenceCeiling(m)), 1)
+	contributionRaw := prVolume + ownPRCommunityCredit(m) + acceptance - docLikePRVolumeDiscount(m, acceptance) + LogRatio(m.IssuesCreated, 100)*5 + highImpactCorePRBonus(m)*(1-(1-presentationDiscount(m))*.8) + reviewContributionPoints(m)
+	sub.ContributionQuality = roundToEven(saturateToward(max(0, contributionRaw), contributionCeilingV20(m)), 1)
 
 	substance := impactSubstance(m)
 	breadth := impactBreadth(m)
@@ -640,26 +749,8 @@ func Score(m RawMetrics) Scoring {
 	sub.EcosystemImpact = roundToEven(ecosystemRaw, 1)
 
 	followerPoints := LogRatio(m.Followers, 2000) * 5
-	ratioPoints := 0.0
-	if m.Following > 2000 && m.Followers < m.Following*0.3 {
-		ratioPoints = 0
-	} else if m.Following == 0 {
-		if m.Followers > 0 {
-			ratioPoints = 3
-		}
-	} else {
-		ratio := m.Followers / m.Following
-		switch {
-		case ratio >= 2:
-			ratioPoints = 3
-		case ratio >= 1:
-			ratioPoints = 2
-		case ratio >= 0.5:
-			ratioPoints = 1.5
-		default:
-			ratioPoints = 1
-		}
-	}
+	workPoints := sub.OriginalProjectQuality + sub.ContributionQuality + sub.EcosystemImpact
+	ratioPoints := max(followRatioPoints(m.Followers, m.Following), followRatioRelief(m.Followers, m.Following, workPoints))
 	communityRaw := followerPoints + ratioPoints
 	if hasSocialOnlyDormantSignal(m) {
 		communityRaw = min(communityRaw, 2.5)
