@@ -66,9 +66,9 @@
     },
     "scoring": {
       "sub_scores": {
-        "account_maturity": 10,
+        "account_maturity": 5,
         "original_project_quality": 18,
-        "contribution_quality": 22.7,
+        "contribution_quality": 27.7,
         "ecosystem_impact": 16.1,
         "community_influence": 8,
         "activity_authenticity": 15.9
@@ -148,17 +148,17 @@
     },
     "scoring": {
       "sub_scores": {
-        "account_maturity": 10,
+        "account_maturity": 5,
         "original_project_quality": 11.5,
-        "contribution_quality": 1.9,
+        "contribution_quality": 2.4,
         "ecosystem_impact": 0,
         "community_influence": 8,
         "activity_authenticity": 0
       },
-      "base_score": 31.4,
+      "base_score": 26.9,
       "red_flags": [],
       "total_penalty": 0,
-      "final_score": 31.4,
+      "final_score": 26.9,
       "tier": "拉完了",
       "tier_label": "低价值 · 疑似刷量/AI 机器人"
     }
@@ -230,9 +230,9 @@
     },
     "scoring": {
       "sub_scores": {
-        "account_maturity": 10,
+        "account_maturity": 5,
         "original_project_quality": 16.2,
-        "contribution_quality": 21.7,
+        "contribution_quality": 26.7,
         "ecosystem_impact": 2.2,
         "community_influence": 8,
         "activity_authenticity": 4.5
@@ -312,17 +312,17 @@
     },
     "scoring": {
       "sub_scores": {
-        "account_maturity": 10,
+        "account_maturity": 5,
         "original_project_quality": 10.2,
-        "contribution_quality": 4,
+        "contribution_quality": 5.1,
         "ecosystem_impact": 0,
         "community_influence": 8,
         "activity_authenticity": 0
       },
-      "base_score": 32.2,
+      "base_score": 28.3,
       "red_flags": [],
       "total_penalty": 0,
-      "final_score": 32.2,
+      "final_score": 28.3,
       "tier": "拉完了",
       "tier_label": "低价值 · 疑似刷量/AI 机器人"
     }
@@ -403,9 +403,9 @@
     },
     "scoring": {
       "sub_scores": {
-        "account_maturity": 10,
+        "account_maturity": 5,
         "original_project_quality": 18,
-        "contribution_quality": 26.9,
+        "contribution_quality": 31.9,
         "ecosystem_impact": 19.1,
         "community_influence": 8,
         "activity_authenticity": 13.9

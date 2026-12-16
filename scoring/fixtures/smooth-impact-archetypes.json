@@ -60,8 +60,8 @@
       ]
     },
     "ecosystem_impact": 1.5,
-    "contribution_quality": 15.3,
-    "final_score": 54.6
+    "contribution_quality": 19.1,
+    "final_score": 53
   },
   {
     "name": "one-repo-sustained",
@@ -123,8 +123,8 @@
       ]
     },
     "ecosystem_impact": 14.4,
-    "contribution_quality": 21.5,
-    "final_score": 73.7
+    "contribution_quality": 26.5,
+    "final_score": 73.3
   },
   {
     "name": "four-repo-spread",
@@ -204,8 +204,8 @@
       ]
     },
     "ecosystem_impact": 18.3,
-    "contribution_quality": 21.5,
-    "final_score": 77.6
+    "contribution_quality": 26.5,
+    "final_score": 77.2
   },
   {
     "name": "five-repo-core",
@@ -291,7 +291,7 @@
       ]
     },
     "ecosystem_impact": 19.2,
-    "contribution_quality": 23.6,
-    "final_score": 80.6
+    "contribution_quality": 28.6,
+    "final_score": 80.2
   }
 ]

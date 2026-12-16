@@ -65,6 +65,41 @@ def test_scan_follows_accepted_job_location():
     ]
 
 
+def test_scan_waits_for_slow_background_job(monkeypatch):
+    import ghfind.client as client_module
+
+    class FakeTime:
+        def __init__(self):
+            self.now = 0.0
+
+        def monotonic(self):
+            return self.now
+
+        def sleep(self, seconds):
+            self.now += seconds
+
+    monkeypatch.setattr(client_module, "time", FakeTime())
+    polls = {"n": 0}
+
+    def handler(method, url, headers, body):
+        if url.endswith("/api/scan"):
+            return (202, json.dumps({"error": "scan_pending"}),
+                    {"location": "/api/scan?username=octocat"})
+        polls["n"] += 1
+        if polls["n"] < 190:
+            return (202, json.dumps({"status": {"state": "running"}}), {})
+        return (200, json.dumps({
+            "metrics": {"username": "octocat"},
+            "scoring": {"final_score": 42},
+        }), {})
+
+    rec = Recorder(handler)
+    gh = GhFind("https://ghfind.com", transport=rec)
+    result = gh.scan("octocat")
+    assert result["scoring"]["final_score"] == 42
+    assert polls["n"] == 190
+
+
 def test_score_returns_scoring_block():
     rec = Recorder(lambda *a: (200, json.dumps({"scoring": {"final_score": 42, "tier": "NPC"}}), {}))
     gh = GhFind(transport=rec)
@@ -76,6 +111,20 @@ def test_api_key_bearer_header():
     gh = GhFind(api_key="secret", transport=rec)
     gh.scan("x")
     assert rec.calls[0]["headers"]["authorization"] == "Bearer secret"
+
+
+def test_path_parameters_encode_slashes():
+    rec = Recorder(lambda *a: (200, "{}", {}))
+    gh = GhFind("https://ghfind.com", github_token="ghp_test", transport=rec)
+
+    gh.get_github_user("../user/emails")
+    gh.get_score("../integrations")
+
+    assert rec.calls[0]["url"] == "https://api.github.com/users/..%2Fuser%2Femails"
+    assert rec.calls[1]["url"] == "https://ghfind.com/api/score/..%2Fintegrations"
+    assert gh.badge_url("a/b", lang="zh") == "https://ghfind.com/api/badge/a%2Fb?lang=zh"
+    assert gh.card_url("a/b") == "https://ghfind.com/api/card/a%2Fb"
+    assert gh.vs_card_url("a/b", "c/d") == "https://ghfind.com/api/card/vs/a%2Fb/c%2Fd"
 
 
 def test_error_raises_with_code():

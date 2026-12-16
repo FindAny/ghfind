@@ -26,7 +26,9 @@ DEFAULT_HOST = "https://ghfind.com"
 _GITHUB_API = "https://api.github.com"
 _ROAST_META_HEADER = "x-roast-meta"
 _FRAME = "\x1f"
-_SCAN_JOB_TIMEOUT_SECONDS = 75.0
+# The server keeps collecting after a 202 for up to 300s and the web client
+# polls for 6 minutes; match that window so large-account scans can finish.
+_SCAN_JOB_TIMEOUT_SECONDS = 360.0
 _SCAN_JOB_POLL_SECONDS = 1.0
 
 # transport(method, url, headers, body) -> (status, text, response_headers)
@@ -132,8 +134,11 @@ class GhFind:
                 self._raise(status, text)
             payload = json.loads(text) if text else {}
             last = payload
-            if isinstance(payload, dict) and payload.get("result"):
-                return payload["result"]  # type: ignore[return-value]
+            if isinstance(payload, dict):
+                if payload.get("result"):
+                    return payload["result"]  # type: ignore[return-value]
+                if "metrics" in payload and "scoring" in payload:
+                    return payload  # type: ignore[return-value]
             job = payload.get("status") if isinstance(payload, dict) else None
             if isinstance(job, dict) and job.get("state") == "failed":
                 raise GhFindError("Scan job failed", status=status,
@@ -160,7 +165,7 @@ class GhFind:
         if tok:
             headers["authorization"] = f"Bearer {tok}"
         status, text, _ = self._transport(
-            "GET", f"{_GITHUB_API}/users/{urllib.parse.quote(username)}", headers, None
+            "GET", f"{_GITHUB_API}/users/{urllib.parse.quote(username, safe='')}", headers, None
         )
         if status == 404:
             return None
@@ -229,7 +234,7 @@ class GhFind:
         """
         if verify_exists:
             self._ensure_exists(username, github_token)
-        return self._get_json(f"/api/score/{urllib.parse.quote(username)}")  # type: ignore[return-value]
+        return self._get_json(f"/api/score/{urllib.parse.quote(username, safe='')}")  # type: ignore[return-value]
 
     # ---- Roast (LLM; bring-your-own key supported) ---------------------------
 
@@ -311,10 +316,13 @@ class GhFind:
 
     def badge_url(self, username: str, lang: Optional[str] = None) -> str:
         q = f"?lang={lang}" if lang else ""
-        return f"{self.host}/api/badge/{urllib.parse.quote(username)}{q}"
+        return f"{self.host}/api/badge/{urllib.parse.quote(username, safe='')}{q}"
 
     def card_url(self, username: str) -> str:
-        return f"{self.host}/api/card/{urllib.parse.quote(username)}"
+        return f"{self.host}/api/card/{urllib.parse.quote(username, safe='')}"
 
     def vs_card_url(self, a: str, b: str) -> str:
-        return f"{self.host}/api/card/vs/{urllib.parse.quote(a)}/{urllib.parse.quote(b)}"
+        return (
+            f"{self.host}/api/card/vs/{urllib.parse.quote(a, safe='')}/"
+            f"{urllib.parse.quote(b, safe='')}"
+        )
