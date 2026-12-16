@@ -13,7 +13,7 @@ import { isNewerVersion } from "./version.js";
  * No LLM is ever bundled. `roast` uses the server's model by default (protected
  * by caching + rate limits); pass `--byo-*` to run it through your own provider.
  */
-import { chmodSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { arch, platform } from "node:os";
 import { resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -490,9 +490,23 @@ function selectReleaseAsset(release: Record<string, unknown>, assetUrl: string |
   return { name: asset.name, url: asset.browser_download_url };
 }
 
+function isJavaScriptEntrypoint(path: string | undefined): boolean {
+  if (!path) return false;
+  let real = path;
+  try {
+    real = realpathSync(path);
+  } catch {
+    /* keep the path we were given */
+  }
+  return /\.(?:[cm]?js)$/i.test(real);
+}
+
 async function installBinaryUpdate(flags: Flags): Promise<Record<string, unknown>> {
   if (platform() === "win32") {
     fail("Binary self-update is not supported on Windows; use --method npm, pip, or brew.");
+  }
+  if (!flags.target && isJavaScriptEntrypoint(process.argv[1])) {
+    fail("Binary self-update cannot replace the npm JavaScript entrypoint; use --method npm or pass --target <path>.");
   }
   const { release, checkedUrl } = await fetchLatestRelease(flags);
   const asset = selectReleaseAsset(release, flags.assetUrl);
