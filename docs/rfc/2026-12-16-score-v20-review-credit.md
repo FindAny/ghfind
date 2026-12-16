@@ -352,8 +352,8 @@ GitHub 额外 HTTP 请求：**0**。
 
 | 发布 | 仓库与 PR | 版本 | 内容 |
 |---|---|---|---|
-| A. 评分 v20 | hub #710（本 PR）+ server #69 + frontend 新 PR | v19/v12/v8 → **v20/v12/v8**，回退 v19/v12/v8 | 三端公式；`SCORE_CACHE_VERSION` v20；按版本取满分；跨版本不计进步；规则文案；预览数据 |
-| B. 采集 v9 | server 新 PR（基于 #69） | v20/v12/v8 → **v20/v12/v9**，回退 v20/v12/v8 | 本人仓库评审计数、机器人排除、`review_repos` 组装；`PUBLIC_SCAN_COLLECTION_VERSION` v9；`COMMUNITY_CACHE_VERSION` v3 |
+| A. 评分 v20 | hub #710（本 PR）+ server #69 + frontend#49 + mobile#4 | v19/v12/v8 → **v20/v12/v8**，回退 v19/v12/v8 | 三端公式；`SCORE_CACHE_VERSION` v20；按版本取满分；跨版本不计进步；规则文案；预览数据 |
+| B. 采集 v9 | server #72（基于 #69） | v20/v12/v8 → **v20/v12/v9**，回退 v20/v12/v8 | 本人仓库评审计数、机器人排除、`review_repos` 组装；`PUBLIC_SCAN_COLLECTION_VERSION` v9；`COMMUNITY_CACHE_VERSION` v3 |
 
 发布 A 落地前，本人仓库评审在 v8 数据上恒为 0（缺失不降分）。
 
@@ -414,8 +414,8 @@ UPDATE 两条路径），下次查看会在 v12 下按 v20 分项重新生成，
 顺序：
 
 1. 负责人合并只删冻结文件的 PR。
-2. 发布 A：合并 hub #710、server #69、frontend PR；hub 与 server 的组件钉点必须在**同一个**部署清单提交里前进
+2. 发布 A：合并 hub #710、server #69、frontend#49；hub 与 server 的组件钉点必须在**同一个**部署清单提交里前进
    （只前进 hub 会在 v19 标签下算出 v20 分数）。前端同批或紧随其后（不能先于后端显示 5/32）。
 3. 移动端：`apps/mobile` 有自己的规则文案、预览数据与满分读取（`DimensionStarChart`、`MobileScoreRadar`、
-   `VsShareCard`、`ScoringGuide`），需要与前端同样的改动后再出新标签；移动端发布最后进行。
-4. 观察一周（池余量、重扫量、报告重生成量、分数分布）后再做发布 B，按上面的开关分步放量。
+   `VsShareCard`、`ScoringGuide`），改动在 mobile#4（与前端相同，另含移动端评分弹窗与雷达图）；发布 A 上线后合并并打新标签。
+4. 观察一周（池余量、重扫量、报告重生成量、分数分布）后再做发布 B（server #72），按上面的开关分步放量。
