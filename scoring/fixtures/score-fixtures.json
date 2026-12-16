@@ -273,5 +273,67 @@
       "tier": "拉完了",
       "tier_label": "起步阶段 · 多练多攒作品"
     }
+  },
+  "commit_only_spread": {
+    "input": {
+      "account_age_years": 4,
+      "contribution_years_active": 3,
+      "nonempty_original_repo_count": 0,
+      "total_stars": 0,
+      "max_stars": 0,
+      "merged_pr_count": 40,
+      "self_pr_farm_ratio": 0,
+      "total_pr_count": 45,
+      "issues_created": 20,
+      "max_impact_repo_stars": 30000,
+      "impact_depth_raw": 2,
+      "followers": 120,
+      "following": 80,
+      "last_year_contributions": 900,
+      "days_since_last_activity": 20,
+      "activity_type_count": 3,
+      "fetched_repo_count": 6,
+      "public_repos": 6,
+      "fork_repo_count": 0,
+      "empty_original_repo_count": 3,
+      "bio": "dev",
+      "star_inflation_suspect": false,
+      "recent_merged_pr_sample": 0,
+      "recent_trivial_pr_count": 0,
+      "self_pr_farm_count": 0,
+      "impact_repos": [
+        {
+          "repo": "org/alpha",
+          "stars": 30000,
+          "commits": 4,
+          "prs": 0
+        },
+        {
+          "repo": "org/beta",
+          "stars": 30000,
+          "commits": 4,
+          "prs": 0
+        }
+      ],
+      "impact_repo_count": 2,
+      "impact_commit_count": 8,
+      "impact_pr_count": 0
+    },
+    "expected": {
+      "sub_scores": {
+        "account_maturity": 7.7,
+        "original_project_quality": 0,
+        "contribution_quality": 19.8,
+        "ecosystem_impact": 5.2,
+        "community_influence": 5.2,
+        "activity_authenticity": 15
+      },
+      "base_score": 52.9,
+      "red_flags": [],
+      "total_penalty": 0,
+      "final_score": 52.9,
+      "tier": "NPC",
+      "tier_label": "稳步积累 · 继续打磨作品"
+    }
   }
 }
