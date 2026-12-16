@@ -599,13 +599,13 @@
       "sub_scores": {
         "account_maturity": 6.5,
         "original_project_quality": 8.2,
-        "contribution_quality": 17,
+        "contribution_quality": 17.1,
         "ecosystem_impact": 0,
         "community_influence": 3.9,
         "activity_authenticity": 15.3
       },
-      "base_score": 50.9,
-      "final_score": 50.9
+      "base_score": 51,
+      "final_score": 51
     }
   },
   "review_only_account_no_code": {

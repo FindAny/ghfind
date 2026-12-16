@@ -437,7 +437,8 @@ const (
 	reviewPrestigeLog10Span  = 2.5
 	reviewLandedMultiple     = 8.0
 	reviewRepoCodeFullAt     = 10.0
-	reviewEffectiveScale     = 160.0
+	reviewEffectiveFullAt    = 1000.0
+	reviewLogUnit            = 10.0
 	reviewAccountCodeFullAt  = 30.0
 	reviewPointsMax          = 4.0
 )
@@ -487,7 +488,7 @@ func reviewStewardship(m RawMetrics) float64 {
 	if !(effective > 0) {
 		return 0
 	}
-	signal := 1 - math.Exp(-effective/reviewEffectiveScale)
+	signal := LogRatio(effective/reviewLogUnit, reviewEffectiveFullAt/reviewLogUnit)
 	code := max(max(0, m.MergedPRCount), max(0, valueOrZero(m.ImpactCommitCount))/4)
 	return signal * smoothStep(code/reviewAccountCodeFullAt)
 }

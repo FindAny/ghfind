@@ -230,9 +230,16 @@ export const REVIEW_PRESTIGE_LOG10_SPAN = 2.5;
 export const REVIEW_LANDED_MULTIPLE = 8;
 /** Landed work (merged PRs + commits/4) in a repo needed for its reviews to count fully. */
 export const REVIEW_REPO_CODE_FULL_AT = 10;
-/** Effective reviews for 63% of the review signal. Twice the 80 landings of the
- * recognition bound: one prestige-weighted review is worth half a landed PR. */
-export const REVIEW_EFFECTIVE_SCALE = 160;
+/**
+ * Review curve: `logRatio(E / 10, 1000 / 10)`, the PR-volume log family
+ * (`logRatio(merged, 200)`) counted in units of 10 effective reviews. The unit
+ * keeps a handful of drive-by reviews from moving a score; a merged PR needs no
+ * unit because a maintainer already accepted it. Full credit at 1000 effective
+ * reviews, which a maintainer reviewing most of a popular project's PR flow reaches.
+ */
+export const REVIEW_EFFECTIVE_FULL_AT = 1000;
+/** Effective reviews per log unit. */
+export const REVIEW_LOG_UNIT = 10;
 /** Account-level code volume (merged PRs, or impact commits/4) for full review credit. */
 export const REVIEW_ACCOUNT_CODE_FULL_AT = 30;
 /** Raw contribution points review work can add (a quarter of PR volume's 16). */
@@ -267,13 +274,13 @@ export function effectiveReviews(m: RawMetrics): number {
 }
 
 /**
- * 0..1 review stewardship: saturating review signal times an account-level
+ * 0..1 review stewardship: log review signal times an account-level
  * code gate, so review counts alone cannot carry an account without authored work.
  */
 export function reviewStewardship(m: RawMetrics): number {
   const effective = effectiveReviews(m);
   if (!(effective > 0)) return 0;
-  const signal = 1 - Math.exp(-effective / REVIEW_EFFECTIVE_SCALE);
+  const signal = logRatio(effective / REVIEW_LOG_UNIT, REVIEW_EFFECTIVE_FULL_AT / REVIEW_LOG_UNIT);
   const code = Math.max(Math.max(0, m.merged_pr_count), Math.max(0, m.impact_commit_count ?? 0) / 4);
   return signal * smoothStep(code / REVIEW_ACCOUNT_CODE_FULL_AT);
 }

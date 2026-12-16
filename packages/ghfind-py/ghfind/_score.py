@@ -233,7 +233,8 @@ REVIEW_PRESTIGE_LOG10_FLOOR = 1.5
 REVIEW_PRESTIGE_LOG10_SPAN = 2.5
 REVIEW_LANDED_MULTIPLE = 8
 REVIEW_REPO_CODE_FULL_AT = 10
-REVIEW_EFFECTIVE_SCALE = 160
+REVIEW_EFFECTIVE_FULL_AT = 1000
+REVIEW_LOG_UNIT = 10
 REVIEW_ACCOUNT_CODE_FULL_AT = 30
 REVIEW_POINTS_MAX = 4
 
@@ -272,7 +273,7 @@ def review_stewardship(m: Mapping[str, Any]) -> float:
     effective = effective_reviews(m)
     if not effective > 0:
         return 0.0
-    signal = 1 - math.exp(-effective / REVIEW_EFFECTIVE_SCALE)
+    signal = log_ratio(effective / REVIEW_LOG_UNIT, REVIEW_EFFECTIVE_FULL_AT / REVIEW_LOG_UNIT)
     code = max(max(0, m["merged_pr_count"]), max(0, _nz(m.get("impact_commit_count"), 0)) / 4)
     return signal * _smooth_step(code / REVIEW_ACCOUNT_CODE_FULL_AT)
 

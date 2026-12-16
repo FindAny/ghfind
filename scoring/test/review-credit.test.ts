@@ -67,13 +67,23 @@ describe("review prestige and weighting", () => {
     expect(dup).toBe(one);
   });
 
-  it("has diminishing returns: each doubling adds less, and credit stays bounded", () => {
+  it("follows the PR-volume log family: logRatio(E / 10, 100), full at 1000", () => {
     const s = (n: number) => reviewStewardship(withReviews(maintainer, [repo(20000, n, 10_000)]));
-    expect(s(160)).toBeCloseTo(1 - Math.exp(-1), 3);
-    expect(s(160) - s(80)).toBeGreaterThan(s(320) - s(160));
-    expect(s(320) - s(160)).toBeGreaterThan(s(640) - s(320));
-    expect(s(100_000)).toBeLessThanOrEqual(1);
+    expect(s(100)).toBeCloseTo(Math.log10(11) / Math.log10(101), 9);
+    expect(s(1000)).toBe(1);
+    expect(s(100_000)).toBe(1);
     expect(reviewContributionPoints(withReviews(maintainer, [repo(20000, 100_000, 100_000)]))).toBeLessThanOrEqual(REVIEW_POINTS_MAX);
+  });
+
+  it("has a falling marginal weight per review, and a handful of reviews barely counts", () => {
+    const s = (n: number) => reviewStewardship(withReviews(maintainer, [repo(20000, n, 10_000)]));
+    const marginal = (n: number) => s(n + 1) - s(n);
+    expect(marginal(10)).toBeGreaterThan(marginal(100));
+    expect(marginal(100)).toBeGreaterThan(marginal(900));
+    expect(s(3)).toBeLessThan(0.06);
+    // Per review, worth less than a merged PR at the same count (PR volume: 16 x logRatio(n, 200)).
+    const prMarginal = (n: number) => 16 * (logRatio(n + 1, 200) - logRatio(n, 200));
+    for (const n of [10, 100]) expect(REVIEW_POINTS_MAX * marginal(n)).toBeLessThan(prMarginal(n));
   });
 
   it("needs account-level authored code: review-only accounts earn nothing", () => {
