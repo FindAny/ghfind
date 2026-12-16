@@ -165,7 +165,7 @@ class GhFind:
         if tok:
             headers["authorization"] = f"Bearer {tok}"
         status, text, _ = self._transport(
-            "GET", f"{_GITHUB_API}/users/{urllib.parse.quote(username)}", headers, None
+            "GET", f"{_GITHUB_API}/users/{urllib.parse.quote(username, safe='')}", headers, None
         )
         if status == 404:
             return None
@@ -234,7 +234,7 @@ class GhFind:
         """
         if verify_exists:
             self._ensure_exists(username, github_token)
-        return self._get_json(f"/api/score/{urllib.parse.quote(username)}")  # type: ignore[return-value]
+        return self._get_json(f"/api/score/{urllib.parse.quote(username, safe='')}")  # type: ignore[return-value]
 
     # ---- Roast (LLM; bring-your-own key supported) ---------------------------
 
@@ -316,10 +316,13 @@ class GhFind:
 
     def badge_url(self, username: str, lang: Optional[str] = None) -> str:
         q = f"?lang={lang}" if lang else ""
-        return f"{self.host}/api/badge/{urllib.parse.quote(username)}{q}"
+        return f"{self.host}/api/badge/{urllib.parse.quote(username, safe='')}{q}"
 
     def card_url(self, username: str) -> str:
-        return f"{self.host}/api/card/{urllib.parse.quote(username)}"
+        return f"{self.host}/api/card/{urllib.parse.quote(username, safe='')}"
 
     def vs_card_url(self, a: str, b: str) -> str:
-        return f"{self.host}/api/card/vs/{urllib.parse.quote(a)}/{urllib.parse.quote(b)}"
+        return (
+            f"{self.host}/api/card/vs/{urllib.parse.quote(a, safe='')}/"
+            f"{urllib.parse.quote(b, safe='')}"
+        )
