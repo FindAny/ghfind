@@ -11,6 +11,30 @@ export const SUBSCORE_MAX: Record<SubScoreKey, number> = {
   activity_authenticity: 17,
 };
 
+/** Maxima of score versions before v20 (v10 through v19). */
+export const LEGACY_SUBSCORE_MAX: Readonly<Record<SubScoreKey, number>> = {
+  account_maturity: 10,
+  original_project_quality: 18,
+  contribution_quality: 27,
+  ecosystem_impact: 20,
+  community_influence: 8,
+  activity_authenticity: 17,
+};
+
+/** First score version whose dimensions use {@link SUBSCORE_MAX}. */
+export const SUBSCORE_MAX_SINCE_VERSION = 20;
+
+/**
+ * Dimension maxima for a stored score's version label ("v19", "v20", ...).
+ * Rows that predate v20 keep their own scale (maturity /10, contribution /27);
+ * a missing or unparseable label means the current scale.
+ */
+export function subScoreMaxFor(scoreVersion: string | null | undefined): Record<SubScoreKey, number> {
+  const match = typeof scoreVersion === "string" ? /^v(\d+)$/.exec(scoreVersion.trim()) : null;
+  if (match && Number(match[1]) < SUBSCORE_MAX_SINCE_VERSION) return { ...LEGACY_SUBSCORE_MAX };
+  return { ...SUBSCORE_MAX };
+}
+
 /**
  * LEGACY five-tier label (40 / 70 / 80 / 90), still written into every stored
  * `Scoring.tier` and used by the ghfind Review bot buckets. The current rating

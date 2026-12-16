@@ -6,7 +6,9 @@ import {
   CONTRIBUTION_EVIDENCE_SCALE,
   REVIEW_POINTS_AT_REFERENCE,
   REVIEW_POINTS_MAX,
+  LEGACY_SUBSCORE_MAX,
   SUBSCORE_MAX,
+  subScoreMaxFor,
   accountMaturity,
   contributionCeilingV20,
   contributionQualityEvidence,
@@ -197,14 +199,15 @@ describe("own-repository reviews", () => {
     repo: "fixture-me/lib", stars: 4000, reviewed_prs: 900, landed: 300, own: true, outside_authors: 9, merged_external: 350, ...over,
   });
 
-  it("counts only with real outside adoption: nothing below 2 authors, full at 5", () => {
+  it("counts only with real outside adoption: nothing below 2 authors, full at 8 (smoothStep((n − 2) / 6))", () => {
     expect(reviewRepoWeight(own({ outside_authors: 0 }))).toBe(0);
     expect(reviewRepoWeight(own({ outside_authors: 2 }))).toBe(0);
     expect(reviewRepoWeight(own({ outside_authors: undefined }))).toBe(0);
     expect(reviewRepoWeight(own({ outside_authors: 3 }))).toBeGreaterThan(0);
     expect(reviewRepoWeight(own({ outside_authors: 3 }))).toBeLessThan(reviewRepoWeight(own({ outside_authors: 5 })));
-    expect(reviewRepoWeight(own({ outside_authors: 5 }))).toBe(reviewRepoWeight(own({ outside_authors: 50 })));
-    expect(reviewRepoWeight(own({ outside_authors: 5 }))).toBe(reviewRepoWeight(own({ own: false })));
+    expect(reviewRepoWeight(own({ outside_authors: 8 }))).toBe(reviewRepoWeight(own({ outside_authors: 50 })));
+    expect(reviewRepoWeight(own({ outside_authors: 8 }))).toBe(reviewRepoWeight(own({ own: false })));
+    expect(reviewRepoWeight(own({ outside_authors: 5 }))).toBeCloseTo(0.5 * reviewRepoWeight(own({ own: false })), 12);
   });
 
   it("gives repos of 30 stars or fewer nothing", () => {
@@ -244,6 +247,18 @@ describe("v20 account maturity and contribution transfer", () => {
     expect(accountMaturity(Number.NaN, -1)).toBe(0);
     expect(SUBSCORE_MAX.account_maturity).toBe(5);
     expect(SUBSCORE_MAX.contribution_quality).toBe(32);
+  });
+
+  it("keeps each stored score version on its own maxima", () => {
+    const sum = (m: Record<string, number>) => Object.values(m).reduce((a, b) => a + b, 0);
+    expect(subScoreMaxFor("v19")).toEqual(LEGACY_SUBSCORE_MAX);
+    expect(subScoreMaxFor("v10").account_maturity).toBe(10);
+    expect(subScoreMaxFor("v20")).toEqual(SUBSCORE_MAX);
+    expect(subScoreMaxFor("v21")).toEqual(SUBSCORE_MAX);
+    expect(subScoreMaxFor(null)).toEqual(SUBSCORE_MAX);
+    expect(subScoreMaxFor("legacy")).toEqual(SUBSCORE_MAX);
+    expect(sum(LEGACY_SUBSCORE_MAX)).toBe(100);
+    expect(sum(SUBSCORE_MAX)).toBe(100);
   });
 
   it("transfer is monotone, 0 at 0, 25 at 20 and 32 at 27", () => {

@@ -15,7 +15,7 @@ import { SUBSCORE_MAX, tierFor } from "./score-presentation";
 import { assessRisk } from "./risk";
 import type { RawMetrics, ReviewRepo, Scoring, SubScores } from "./types";
 
-export { SUBSCORE_MAX, nextTier, tierFor } from "./score-presentation";
+export { LEGACY_SUBSCORE_MAX, SUBSCORE_MAX, SUBSCORE_MAX_SINCE_VERSION, nextTier, subScoreMaxFor, tierFor } from "./score-presentation";
 
 /**
  * Contribution quality is computed on its historical 27-point evidence scale
@@ -251,10 +251,11 @@ export const REVIEW_POINTS_MAX = REVIEW_POINTS_AT_REFERENCE;
 export const REVIEW_ACCOUNT_CODE_FULL_AT = 30;
 /** Content / skill / prompt repositories keep at most this share of their review weight. */
 export const REVIEW_CONTENT_FLOOR = 0.25;
-/** Own repositories: distinct established outside authors of substantive merged PRs.
+/** Own repositories: distinct established outside authors of substantive merged PRs
+ * (smoothStep((n - 2) / 6): 0 at 2 or fewer, 0.5 at 5, full at 8).
  * Below the floor the repo earns nothing; full weight from the full point. */
 export const REVIEW_OWN_AUTHORS_FLOOR = 2;
-export const REVIEW_OWN_AUTHORS_FULL_AT = 5;
+export const REVIEW_OWN_AUTHORS_FULL_AT = 8;
 
 /** 0..1 prestige of a repository for review credit. */
 export function reviewRepoPrestige(stars: number): number {

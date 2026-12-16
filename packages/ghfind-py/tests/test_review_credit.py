@@ -8,6 +8,7 @@ from ghfind._community import compute_own_repo_community_facts
 from ghfind._extract import own_review_repo, own_review_repos_from_contrib_repos, review_repos_from_top_repos
 from ghfind._score import (SUBSCORE_MAX, account_maturity, contribution_ceiling_v20, contribution_evidence_ceiling,
                            contribution_transfer, review_contribution_points, review_repo_weight, review_stewardship,
+                           sub_score_max_for,
                            score)
 
 CASES = json.loads((Path(__file__).resolve().parents[3] / "scoring/fixtures/review-credit-fixtures.json").read_text())
@@ -99,3 +100,5 @@ def test_maturity_and_transfer():
     assert account_maturity(7, 5) == 5 and account_maturity(0, 0) == 0 and account_maturity(-1, float("nan")) == 0
     assert contribution_transfer(0) == 0 and contribution_transfer(20) == 25 and contribution_transfer(27) == 32
     assert SUBSCORE_MAX["account_maturity"] == 5 and SUBSCORE_MAX["contribution_quality"] == 32
+    assert sub_score_max_for("v19")["account_maturity"] == 10 and sub_score_max_for("v19")["contribution_quality"] == 27
+    assert sub_score_max_for("v20") == SUBSCORE_MAX and sub_score_max_for(None) == SUBSCORE_MAX

@@ -32,6 +32,27 @@ SUBSCORE_MAX: Dict[str, float] = {
     "activity_authenticity": 17,
 }
 
+# Maxima of score versions before v20 (v10 through v19).
+LEGACY_SUBSCORE_MAX: Dict[str, float] = {
+    "account_maturity": 10,
+    "original_project_quality": 18,
+    "contribution_quality": 27,
+    "ecosystem_impact": 20,
+    "community_influence": 8,
+    "activity_authenticity": 17,
+}
+SUBSCORE_MAX_SINCE_VERSION = 20
+
+
+def sub_score_max_for(score_version: Optional[str]) -> Dict[str, float]:
+    """Dimension maxima for a stored score's version label; pre-v20 rows keep their own scale."""
+    import re
+    match = re.fullmatch(r"v(\d+)", score_version.strip()) if isinstance(score_version, str) else None
+    if match and int(match.group(1)) < SUBSCORE_MAX_SINCE_VERSION:
+        return dict(LEGACY_SUBSCORE_MAX)
+    return dict(SUBSCORE_MAX)
+
+
 # Contribution evidence is computed on its historical 27-point scale, then
 # mapped onto the v20 32-point dimension by contribution_transfer.
 CONTRIBUTION_EVIDENCE_SCALE = 27
@@ -244,7 +265,7 @@ REVIEW_POINTS_MAX = REVIEW_POINTS_AT_REFERENCE  # raw points at the reference, n
 REVIEW_ACCOUNT_CODE_FULL_AT = 30
 REVIEW_CONTENT_FLOOR = 0.25
 REVIEW_OWN_AUTHORS_FLOOR = 2
-REVIEW_OWN_AUTHORS_FULL_AT = 5
+REVIEW_OWN_AUTHORS_FULL_AT = 8
 
 # v20 account maturity (max 5) and the contribution transfer (27-point evidence -> 32).
 MATURITY_AGE_POINTS = 3

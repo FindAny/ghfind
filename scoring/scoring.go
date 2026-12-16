@@ -447,7 +447,7 @@ const (
 	reviewAccountCodeFullAt  = 30.0
 	reviewContentFloor       = 0.25
 	reviewOwnAuthorsFloor    = 2.0
-	reviewOwnAuthorsFullAt   = 5.0
+	reviewOwnAuthorsFullAt   = 8.0
 )
 
 // v20 account maturity (max 5) and the contribution transfer. Mirrors score.ts.

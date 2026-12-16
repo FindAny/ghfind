@@ -112,6 +112,11 @@ const cases: Record<string, RawMetrics> = {
     ...weak, username: "fixture-own-solo", merged_pr_count: 60, external_merged_pr_count: 20, total_pr_count: 65,
     review_repos: [{ repo: "fixture-own-solo/lib", stars: 4000, reviewed_prs: 900, landed: 300, own: true, outside_authors: 1, merged_external: 350 }],
   },
+  // Adoption fades in from 2 outside authors to full at 8: 5 authors earn half weight.
+  own_repo_reviews_five_outside_authors: {
+    ...weak, username: "fixture-own-five", merged_pr_count: 60, external_merged_pr_count: 20, total_pr_count: 65,
+    review_repos: [{ repo: "fixture-own-five/lib", stars: 4000, reviewed_prs: 900, landed: 300, own: true, outside_authors: 5, merged_external: 350 }],
+  },
   own_skill_repo_reviews: {
     ...weak, username: "fixture-own-skills", merged_pr_count: 60, external_merged_pr_count: 20, total_pr_count: 65,
     review_repos: [{ repo: "fixture-own-skills/prompts", stars: 4000, reviewed_prs: 900, landed: 300, own: true, outside_authors: 9, merged_external: 350, content_share: 1 }],
