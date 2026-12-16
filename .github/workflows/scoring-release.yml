@@ -2,7 +2,7 @@ name: Scoring release
 
 # Publishes the public scoring module as packages (npm + Go). Deploying ghfind is
 # separate: repository releases (vX.Y.Z, release.yml) feed compose-release.yml,
-# which deploys the latest verified release of all three repositories.
+# which deploys the latest verified release of all four repositories.
 #
 #   git tag scoring/v0.2.0 && git push origin scoring/v0.2.0
 #
