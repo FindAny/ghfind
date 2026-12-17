@@ -36,12 +36,12 @@ def test_get_score():
     assert rec.calls[0]["method"] == "GET"
 
 
-def test_scan_posts_username_and_turnstile():
+def test_scan_posts_only_username_and_ignores_deprecated_turnstile_token():
     rec = Recorder(lambda *a: (200, json.dumps({"scoring": {"final_score": 42}}), {}))
     gh = GhFind("https://ghfind.com", turnstile_token="tok", transport=rec)
     gh.scan("octocat")
     body = json.loads(rec.calls[0]["body"].decode())
-    assert body == {"username": "octocat", "turnstileToken": "tok"}
+    assert body == {"username": "octocat"}
 
 
 def test_scan_follows_accepted_job_location():

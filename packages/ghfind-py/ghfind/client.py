@@ -82,7 +82,9 @@ class GhFind:
         raw = (host or os.environ.get("GHFIND_HOST") or os.environ.get("GITHUB_ROAST_HOST") or DEFAULT_HOST).strip()
         self.host = raw.rstrip("/")
         self._api_key = api_key
-        self._turnstile_token = turnstile_token
+        # turnstile_token is deprecated: ghfind no longer runs a Turnstile check.
+        # It stays accepted so existing callers keep working, but is never sent.
+        del turnstile_token
         self._github_token = github_token
         self._transport = transport or _urllib_transport
 
@@ -197,10 +199,7 @@ class GhFind:
         """
         if verify_exists:
             self._ensure_exists(username, github_token)
-        body: dict = {"username": username}
-        if self._turnstile_token:
-            body["turnstileToken"] = self._turnstile_token
-        status, text, headers = self._post("/api/scan", body)
+        status, text, headers = self._post("/api/scan", {"username": username})
         if not 200 <= status < 300:
             self._raise(status, text)
         if status == 202:

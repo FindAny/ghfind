@@ -77,8 +77,8 @@ ghfind verify s.json                   # offline, any time later (or: ghfind ver
 
 ```
 --host <url>          default https://ghfind.com (or GHFIND_HOST)
---api-key <key>       Authorization: Bearer — bypasses Turnstile on POST /api/scan
-                      (or GHFIND_API_KEY)
+--api-key <key>       Authorization: Bearer for POST /api/scan (or GHFIND_API_KEY);
+                      without a key, calls are anonymous and rate-limited per IP
 --github-token <t>    for exists (or GITHUB_TOKEN)
 --byo-base-url/-api-key/-model   your OpenAI-compatible provider for roast
 --json | -o json|pretty|markdown
