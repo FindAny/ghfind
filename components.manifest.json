@@ -1,7 +1,7 @@
 {
   "format": "ghfind-components-v1",
-  "composedAt": "2026-12-17T09:48:54Z",
-  "trigger": "workflow_dispatch",
+  "composedAt": "2026-12-17T12:31:18Z",
+  "trigger": "FindAny/ghfind-mobile v0.1.5",
   "components": [
     {
       "name": "ghfind",
@@ -24,8 +24,8 @@
     {
       "name": "ghfind-mobile",
       "repository": "FindAny/ghfind-mobile",
-      "ref": "v0.1.4",
-      "sha": "64739dfd983095aaa455ffd254e75ca900549797"
+      "ref": "v0.1.5",
+      "sha": "8f819ffe9ca31bbc7de196af86dc4cd926853670"
     }
   ]
 }
