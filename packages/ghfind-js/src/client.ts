@@ -95,9 +95,9 @@ function sleep(ms: number): Promise<void> {
  * Official client for the ghfind API (https://ghfind.com).
  *
  * Every method is an atomic capability backed by one public endpoint. Scoring
- * (`scan`, `score`, `getScore`, `vs` winner) is deterministic and never calls an
- * LLM. Only `roast`/`vs` *prose* uses an LLM, and `roast` accepts a
- * bring-your-own key so you can run it through your own model.
+ * (`scan`, `score`, `getScore`) is deterministic and never calls an LLM. Only
+ * `roast` prose uses an LLM, and it accepts a bring-your-own key so you can run
+ * it through your own model.
  */
 export class GhFind {
   readonly host: string;
@@ -417,20 +417,6 @@ export class GhFind {
     return { meta, report: reportLines.join("\n").replace(/^\n+|\n+$/g, ""), progress };
   }
 
-  // ---- Battle / PK -----------------------------------------------------------
-
-  /** Head-to-head verdict for two scored accounts. Winner + bucket are
-   * deterministic; savage prose is LLM (only when both clear the floor). */
-  vs(a: string, b: string): Promise<{
-    verdict: { zh: string; en: string } | null;
-    advice?: unknown;
-    winner?: string;
-    bucket?: string;
-    reason?: string;
-  }> {
-    return this.postJson("/api/vs-verdict", { a, b });
-  }
-
   // ---- Discovery (deterministic, no LLM) -------------------------------------
 
   /** Ranked public profiles. */
@@ -472,10 +458,5 @@ export class GhFind {
   /** URL of the 1200x630 OG card PNG for an account. */
   cardUrl(username: string): string {
     return `${this.host}/api/card/${encodeURIComponent(username)}`;
-  }
-
-  /** URL of the versus OG card PNG for two accounts. */
-  vsCardUrl(a: string, b: string): string {
-    return `${this.host}/api/card/vs/${encodeURIComponent(a)}/${encodeURIComponent(b)}`;
   }
 }

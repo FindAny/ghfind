@@ -1,31 +1,31 @@
 {
   "format": "ghfind-components-v1",
-  "composedAt": "2026-12-16T21:21:43Z",
-  "trigger": "FindAny/ghfind-frontend v1.0.31",
+  "composedAt": "2026-12-17T09:48:54Z",
+  "trigger": "workflow_dispatch",
   "components": [
     {
       "name": "ghfind",
       "repository": "FindAny/ghfind",
-      "ref": "v1.0.11",
-      "sha": "eeee100e88859a5c40e4ab8c25e6856e0b0403d6"
+      "ref": "v1.0.12",
+      "sha": "493204bc655900d103e85ae37c12f6dca0ff7a20"
     },
     {
       "name": "ghfind-server",
       "repository": "FindAny/ghfind-server",
-      "ref": "v1.0.47",
-      "sha": "c5cb7c8ca73ae98e359b2a39432c59c9471966bd"
+      "ref": "v1.0.49",
+      "sha": "fd68d1de0fa96ee4fe3ad2f8a5082741ffa0531a"
     },
     {
       "name": "ghfind-frontend",
       "repository": "FindAny/ghfind-frontend",
-      "ref": "v1.0.31",
-      "sha": "391afc124f04ed72c3b897341cb8149b3f8f4efc"
+      "ref": "v1.0.32",
+      "sha": "db5121b7bb62bf6de595a64c034691fdac981fda"
     },
     {
       "name": "ghfind-mobile",
       "repository": "FindAny/ghfind-mobile",
-      "ref": "v0.1.3",
-      "sha": "1fe4c5edd93e0b96559419d68e88ee79502b6e95"
+      "ref": "v0.1.4",
+      "sha": "64739dfd983095aaa455ffd254e75ca900549797"
     }
   ]
 }

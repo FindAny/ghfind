@@ -2,12 +2,12 @@
 
 Official JavaScript/TypeScript SDK **and CLI** for **[ghfind.com](https://ghfind.com)** —
 score any GitHub account **0–100** for value and trustworthiness, with roasts,
-head-to-head battles, leaderboards, and developer discovery.
+leaderboards, and developer discovery.
 
-- **Deterministic scoring, no LLM.** `score`, `scan`, `getScore`, and the battle
-  winner are pure computation over GitHub data.
-- **Bring your own model.** The only LLM parts are the *roast prose* and *battle
-  commentary*. `roast(..., { byoKey })` runs the LLM through your own
+- **Deterministic scoring, no LLM.** `score`, `scan`, and `getScore` are pure
+  computation over GitHub data.
+- **Bring your own model.** The only LLM part is the *roast prose*.
+  `roast(..., { byoKey })` runs the LLM through your own
   OpenAI-compatible provider — or just take the structured `scan()` output and
   feed your own model.
 - **Verifiable.** The scoring module is open source. `ghfind/local` recomputes
@@ -30,7 +30,6 @@ npm install -g @hikariming/ghfind   # or global CLI (exposes the `ghfind` comman
 # after `npm i -g @hikariming/ghfind`, or one-off via `npx @hikariming/ghfind <cmd>`
 ghfind score torvalds          # deterministic score (no auth, cached)
 ghfind roast torvalds --lang en
-ghfind vs torvalds octocat
 ghfind badge torvalds --markdown   # a README badge that links back to ghfind
 ghfind update check                 # check whether the local CLI is stale
 ```
@@ -45,7 +44,6 @@ deterministic, no LLM). It's the cheapest path for you *and* for ghfind.
 | `scan <user>` | Full evidence payload (metrics, signals, red flags). Heavy — needs `--api-key` in prod. | `POST /api/scan` | no |
 | `verify <file\|->` | Recompute a saved scan's score locally; exit 3 on mismatch. Never touches the network. | — | no |
 | `roast <user>` | Human-facing roast report + AI-adjusted score. | `POST /api/scan` + `/api/roast` | yes\* |
-| `vs <a> <b>` | Head-to-head verdict (winner deterministic). | `POST /api/vs-verdict` | yes\* |
 | `exists <user>` | Does this GitHub login exist? Runs on **your** IP, never touches ghfind. | `api.github.com` | no |
 | `search <query>` | Prefix autocomplete over scored accounts. | `GET /api/search-users` | no |
 | `leaderboard` | Ranked profiles. `--view` / `--window`. | `GET /api/leaderboard` | no |
@@ -58,9 +56,13 @@ deterministic, no LLM). It's the cheapest path for you *and* for ghfind.
 | `commands [show <c>]` | Self-describing capability catalog (for agents). | — | no |
 | `auth status` | Show host + which credentials are configured. | — | no |
 
-`*` `roast`/`vs` prose is the only LLM part. Pass `--byo-base-url --byo-api-key
+`*` `roast` prose is the only LLM part. Pass `--byo-base-url --byo-api-key
 --byo-model` (or `GHFIND_BYO_*` env vars) to run `roast` through your own model
 instead of ghfind's.
+
+> **0.3.0:** the `vs` command, `vs()` and `vsCardUrl()` were removed together
+> with the head-to-head feature; the API now answers `POST /api/vs-verdict` and
+> `GET /api/card/vs/*` with `410 Gone`.
 
 ### Verify a score locally
 
@@ -173,7 +175,8 @@ the SDK). It makes no network calls and needs no token. The main
 `@hikariming/ghfind` entry stays a tiny dependency-free remote client and never
 pulls it in.
 
-`collectAndScore` (local crawling) was removed in 0.2.0.
+`collectAndScore` (local crawling) was removed in 0.2.0; `vs` and `vsCardUrl`
+(head-to-head) were removed in 0.3.0.
 
 ---
 

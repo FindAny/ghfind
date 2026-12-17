@@ -1,9 +1,9 @@
 """Official Python client for the ghfind API (https://ghfind.com).
 
 Every method is an atomic capability backed by one public endpoint. Scoring
-(``scan``, ``score``, ``get_score``, the ``vs`` winner) is deterministic and never
-calls an LLM. Only ``roast``/``vs`` *prose* uses an LLM, and ``roast`` accepts a
-bring-your-own key so you can run it through your own model.
+(``scan``, ``score``, ``get_score``) is deterministic and never calls an LLM. Only
+``roast`` prose uses an LLM, and it accepts a bring-your-own key so you can run it
+through your own model.
 
 Zero runtime dependencies (standard-library ``urllib``). A ``transport`` callable
 can be injected for testing or non-standard runtimes.
@@ -287,12 +287,6 @@ class GhFind:
                 report_lines.append(line)
         return {"meta": meta, "report": "\n".join(report_lines).strip("\n"), "progress": progress}
 
-    # ---- Battle / PK ---------------------------------------------------------
-
-    def vs(self, a: str, b: str) -> dict:
-        """Head-to-head verdict for two scored accounts (winner deterministic)."""
-        return self._post_json("/api/vs-verdict", {"a": a, "b": b})
-
     # ---- Discovery (deterministic, no LLM) -----------------------------------
 
     def leaderboard(self, view: Optional[str] = None, window: Optional[str] = None) -> dict:
@@ -320,9 +314,3 @@ class GhFind:
 
     def card_url(self, username: str) -> str:
         return f"{self.host}/api/card/{urllib.parse.quote(username, safe='')}"
-
-    def vs_card_url(self, a: str, b: str) -> str:
-        return (
-            f"{self.host}/api/card/vs/{urllib.parse.quote(a, safe='')}/"
-            f"{urllib.parse.quote(b, safe='')}"
-        )

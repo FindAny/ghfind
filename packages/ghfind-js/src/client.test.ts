@@ -272,6 +272,7 @@ describe("GhFind", () => {
       "https://ghfind.com/api/badge/torvalds?lang=zh",
     );
     expect(gh.cardUrl("torvalds")).toBe("https://ghfind.com/api/card/torvalds");
-    expect(gh.vsCardUrl("a", "b")).toBe("https://ghfind.com/api/card/vs/a/b");
+    expect("vs" in gh).toBe(false);
+    expect("vsCardUrl" in gh).toBe(false);
   });
 });
