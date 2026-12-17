@@ -72,18 +72,19 @@
 
 ## 本仓库
 
-ghfind 由三个仓库组成，本仓库公开：
+ghfind 由四个仓库组成。本公开仓库提供评分引擎和客户端工具。要从源码运行完整应用，需要访问下列私有仓库。
 
 | 仓库 | 可见性 | 内容 |
 | --- | --- | --- |
 | **`FindAny/ghfind`**（本仓库） | 公开 | 评分模块（[`scoring/`](./scoring)）、JS 与 Python SDK（[`packages/`](./packages)）、Go CLI（[`cmd/ghfind`](./cmd/ghfind)）、Agent 技能，以及全部 CI/CD 与部署工作流 |
 | `FindAny/ghfind-server` | 私有 | API、GitHub 采集、存储、Feed、Workers 与工作区配置 |
 | `FindAny/ghfind-frontend` | 私有 | Astro 站点、React 组件、多语言文案与静态资源 |
+| `FindAny/ghfind-mobile` | 私有 | 移动端 Web 应用，组装到 `apps/mobile` |
 
-- **可以核验什么。** 线上每一个分数都由 [`scoring/`](./scoring) 中的代码计算。
+- **可以核验什么。** 可用公开的 [`scoring/`](./scoring) 代码根据已发布的指标重新计算分数。GitHub 数据采集在私有服务端运行。
   [`deploy`](https://github.com/FindAny/ghfind/tree/deploy) 分支记录每次生产发布：其中的
-  `components.manifest.json` 写明线上使用的 `ghfind` 版本（即评分代码版本），以及两个私有组件的提交。
-- **如何上线。** 三个仓库各自发布 `vX.Y.Z` 版本；三者最新的已验证版本被组装成一个工作区，由本仓库部署到
+  `components.manifest.json` 写明线上使用的 `ghfind` 版本（即评分代码版本），以及各私有组件的提交。
+- **如何上线。** 各仓库分别发布 `vX.Y.Z` 版本，各组件最新的已验证版本被组装成一个工作区，由本仓库部署到
   Cloudflare。设计见 [docs/architecture.md](./docs/architecture.md)，操作手册见 [docs/runbook.md](./docs/runbook.md)，中文部署说明见 [docs/deployment.zh.md](./docs/deployment.zh.md)。
 
 ## 开发评分模块、SDK 与 CLI
@@ -129,8 +130,7 @@ go test ./internal/agentcli && go build -o bin/ghfind ./cmd/ghfind
 
 ## 许可证
 
-[GNU AGPL-3.0](./LICENSE)。你可以使用、修改和自托管本项目；如果把修改后的版本作为网络服务提供，
-AGPL 要求你以同一许可证公开修改。评分公式最初移植自开源 Claude 技能 `github-account-value`，之后在
+[GNU AGPL-3.0](./LICENSE) 适用于本公开仓库中的代码。评分公式最初移植自开源 Claude 技能 `github-account-value`，之后在
 本仓库 [`scoring/`](./scoring) 中持续演进，现以此为准。
 
 > **商标：** 「ghfind / 毒舌 GitHub 评分」名称、Logo 与域名不在开源许可范围内，保留所有权利。请勿用于
