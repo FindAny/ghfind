@@ -41,10 +41,11 @@ export interface GhFindOptions {
   /** Base URL of the ghfind deployment. Defaults to `GHFIND_HOST`, then the
    * legacy `GITHUB_ROAST_HOST` env var, then `https://ghfind.com`. */
   host?: string;
-  /** Machine API key sent as `Authorization: Bearer <key>` (bypasses Turnstile on
-   * POST /api/scan in production). */
+  /** Machine API key sent as `Authorization: Bearer <key>` for POST /api/scan.
+   * Without a key, scans are anonymous and rate-limited per IP. */
   apiKey?: string;
-  /** Cloudflare Turnstile token for browser callers of POST /api/scan. */
+  /** @deprecated ghfind no longer runs a Turnstile check. Accepted so existing
+   * callers keep compiling, but ignored and never sent. */
   turnstileToken?: string;
   /** Optional GitHub token for the client-side existence check. Not required —
    * without it, GitHub's public API is used (~60 req/h per IP). With it, the
@@ -102,7 +103,6 @@ function sleep(ms: number): Promise<void> {
 export class GhFind {
   readonly host: string;
   private readonly apiKey?: string;
-  private readonly turnstileToken?: string;
   private readonly githubToken?: string;
   private readonly fetchImpl: FetchLike;
 
@@ -115,7 +115,6 @@ export class GhFind {
     ).trim();
     this.host = raw.replace(/\/+$/, "");
     this.apiKey = options.apiKey;
-    this.turnstileToken = options.turnstileToken;
     this.githubToken = options.githubToken;
     const f = options.fetch ?? (globalThis.fetch as unknown as FetchLike | undefined);
     if (!f) {
@@ -291,10 +290,7 @@ export class GhFind {
     const res = await this.fetchImpl(`${this.host}/api/scan`, {
       method: "POST",
       headers: { "content-type": "application/json", ...this.authHeaders() },
-      body: JSON.stringify({
-        username,
-        ...(this.turnstileToken ? { turnstileToken: this.turnstileToken } : {}),
-      }),
+      body: JSON.stringify({ username }),
     });
     if (!res.ok) await this.readError(res);
     if (res.status === 202) {
