@@ -124,7 +124,6 @@ def test_path_parameters_encode_slashes():
     assert rec.calls[1]["url"] == "https://ghfind.com/api/score/..%2Fintegrations"
     assert gh.badge_url("a/b", lang="zh") == "https://ghfind.com/api/badge/a%2Fb?lang=zh"
     assert gh.card_url("a/b") == "https://ghfind.com/api/card/a%2Fb"
-    assert gh.vs_card_url("a/b", "c/d") == "https://ghfind.com/api/card/vs/a%2Fb/c%2Fd"
 
 
 def test_error_raises_with_code():
@@ -235,4 +234,5 @@ def test_image_url_builders():
     gh = GhFind("https://ghfind.com", transport=lambda *a: (200, "{}", {}))
     assert gh.badge_url("torvalds", lang="zh") == "https://ghfind.com/api/badge/torvalds?lang=zh"
     assert gh.card_url("torvalds") == "https://ghfind.com/api/card/torvalds"
-    assert gh.vs_card_url("a", "b") == "https://ghfind.com/api/card/vs/a/b"
+    assert not hasattr(gh, "vs")
+    assert not hasattr(gh, "vs_card_url")

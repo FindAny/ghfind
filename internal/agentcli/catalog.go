@@ -61,18 +61,6 @@ var commandCatalog = []CommandInfo{
 		Options:       []string{"--host", "--api-key", "--lang", "--byo-base-url", "--byo-api-key", "--byo-model", "-o, --output"},
 	},
 	{
-		Name:              "vs",
-		Usage:             "ghfind vs <a> <b> [--lang zh|en] [-o json|pretty]",
-		Summary:           "Call /api/vs-verdict for a head-to-head verdict between two scored accounts.",
-		API:               []string{"POST /api/vs-verdict"},
-		Output:            []string{"json", "pretty"},
-		ResponseSemantics: "Winner and gap bucket are deterministic; verdict/advice prose is LLM and may be null when a side is below the floor or the pairing is cached. Both accounts must already be scored (404 need_both otherwise).",
-		AgentGuidance:     "Score both accounts first (score/scan). The winner is reliable even when the verdict prose is null.",
-		Auth:              "Does not require authentication.",
-		Args:              []Arg{{Name: "a", Required: true}, {Name: "b", Required: true}},
-		Options:           []string{"--host", "--lang", "-o, --output"},
-	},
-	{
 		Name:              "exists",
 		Usage:             "ghfind exists <username> [-o json|pretty]",
 		Summary:           "Check whether a GitHub login exists, via GitHub's own public API.",
