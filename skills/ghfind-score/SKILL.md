@@ -1,6 +1,6 @@
 ---
 name: ghfind-score
-description: Score any GitHub account 0-100 for real contribution value and trustworthiness, detect bot/farmed activity, compare two developers, and discover top developers by language/org/project. Use when asked to vet, rate, or judge a GitHub user, check if an account is real or farmed, or find strong developers. Backed by ghfind.com's deterministic open-source engine via a public no-auth REST API and MCP server.
+description: Score any GitHub account 0-100 for real contribution value and trustworthiness, detect bot/farmed activity, and discover top developers by language/org/project. Use when asked to vet, rate, or judge a GitHub user, check if an account is real or farmed, or find strong developers. Backed by ghfind.com's deterministic open-source engine via a public no-auth REST API and MCP server.
 license: AGPL-3.0-or-later
 ---
 
@@ -9,8 +9,8 @@ license: AGPL-3.0-or-later
 ghfind rates any GitHub account from 0 to 100 for real contribution value and
 trustworthiness using a fully deterministic, open-source engine (no LLM in the
 scoring core — the same inputs always produce the same score). It also detects
-AI/bot/farmed contribution, compares developers head-to-head, and ranks
-developers by language, organization, and project.
+AI/bot/farmed contribution and ranks developers by language, organization, and
+project.
 
 ## When to use this skill
 
@@ -18,7 +18,7 @@ developers by language, organization, and project.
 - Decide whether an account's activity is genuine or farmed (template-PR spam,
   star inflation, contributions to repos it doesn't own).
 - Get a reproducible, auditable score instead of eyeballing stars/followers.
-- Compare two developers, or discover top developers in an ecosystem.
+- Discover top developers in an ecosystem.
 
 ## How to call it (no authentication required)
 
@@ -37,14 +37,14 @@ curl -s -X POST https://ghfind.com/api/scan \
 ```
 
 Other endpoints: `GET /api/leaderboard`, `GET /api/developers?type=language|org|repo&value=...`,
-`GET /api/search-users?q=...`, `POST /api/vs-verdict {"a":"...","b":"..."}`.
+`GET /api/search-users?q=...`.
 
 Full API contract: https://ghfind.com/openapi.json · Agent docs: https://ghfind.com/llms.txt
 
 ## MCP server
 
 Streamable HTTP MCP server at `https://ghfind.com/mcp` exposing the tools
-`score_user`, `scan_user`, `compare_users`, `get_leaderboard`, `search_users`.
+`score_user`, `scan_user`, `get_leaderboard`, `search_users`.
 Server card: https://ghfind.com/.well-known/mcp/server-card.json
 
 ## Notes

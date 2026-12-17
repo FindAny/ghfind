@@ -81,8 +81,6 @@ func Execute(args []string, stdout io.Writer, stderr io.Writer) int {
 		return runScore(positional[1:], opts, stdout, stderr)
 	case "roast":
 		return runRoast(positional[1:], opts, stdout, stderr)
-	case "vs":
-		return runVs(positional[1:], opts, stdout, stderr)
 	case "exists":
 		return runExists(positional[1:], opts, stdout, stderr)
 	case "search":
@@ -253,45 +251,6 @@ func runRoast(args []string, opts globalOptions, stdout io.Writer, stderr io.Wri
 	default:
 		return exitError(stderr, fmt.Errorf("invalid output format: %s", opts.Output))
 	}
-}
-
-func runVs(args []string, opts globalOptions, stdout io.Writer, stderr io.Writer) int {
-	if len(args) < 2 || args[0] == "" || args[1] == "" {
-		return exitError(stderr, fmt.Errorf("vs needs two usernames"))
-	}
-	a, b := args[0], args[1]
-	result, err := NewClient(opts).Vs(context.Background(), a, b)
-	if err != nil {
-		return exitError(stderr, err)
-	}
-	if opts.Output == "json" {
-		return writeJSON(stdout, result)
-	}
-	if opts.Output != "pretty" {
-		return exitError(stderr, fmt.Errorf("invalid output format: %s", opts.Output))
-	}
-	if winner, ok := result["winner"].(string); ok && winner != "" {
-		if bucket, ok := result["bucket"].(string); ok && bucket != "" {
-			fmt.Fprintf(stdout, "winner: %s (%s)\n", winner, bucket)
-		} else {
-			fmt.Fprintf(stdout, "winner: %s\n", winner)
-		}
-	} else if reason, ok := result["reason"].(string); ok && reason != "" {
-		fmt.Fprintf(stdout, "result: tie (%s)\n", reason)
-	} else {
-		fmt.Fprintln(stdout, "result: tie")
-	}
-	if verdict, ok := result["verdict"].(map[string]any); ok {
-		key := "zh"
-		if opts.Lang == "en" {
-			key = "en"
-		}
-		if line, ok := verdict[key].(string); ok && line != "" {
-			fmt.Fprintln(stdout, line)
-		}
-	}
-	fmt.Fprintf(stdout, "\n→ %s/vs/%s/%s\n", strings.TrimRight(opts.Host, "/"), url.PathEscape(a), url.PathEscape(b))
-	return 0
 }
 
 func runExists(args []string, opts globalOptions, stdout io.Writer, stderr io.Writer) int {

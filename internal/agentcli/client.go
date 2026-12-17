@@ -75,14 +75,6 @@ func (c Client) SearchUsers(ctx context.Context, q string) (map[string]any, erro
 	return c.getJSON(ctx, "/api/search-users", query)
 }
 
-func (c Client) Vs(ctx context.Context, a string, b string) (map[string]any, error) {
-	var result map[string]any
-	if err := c.postJSON(ctx, "/api/vs-verdict", map[string]any{"a": a, "b": b}, &result); err != nil {
-		return nil, err
-	}
-	return result, nil
-}
-
 // GitHubUser checks a login against GitHub's own public API, on the caller's
 // IP/quota — never touching ghfind. Returns (profile, exists, error). A 404 is
 // exists=false with no error; a rate-limit becomes an APIError so a throttle is
