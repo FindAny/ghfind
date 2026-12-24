@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 import pytest
 from ghfind._presentation import presentation_signals, presentation_discount
-CASES=json.loads((Path(__file__).resolve().parents[3]/'scoring/fixtures/presentation-fixtures.json').read_text())
+CASES=json.loads((Path(__file__).resolve().parents[3]/'scoring/fixtures/presentation-fixtures.json').read_text(encoding="utf-8"))
 @pytest.mark.parametrize('case',CASES,ids=lambda c:c['name'])
 def test_presentation_parity(case):
     signals=presentation_signals(case['prs'],'fixture-account-045',case['own_repos'])
@@ -10,7 +10,7 @@ def test_presentation_parity(case):
     assert presentation_discount(signals) == pytest.approx(case['discount'],abs=1e-12)
 
 from ghfind._score import score
-SCORES=json.loads((Path(__file__).resolve().parents[3]/'scoring/fixtures/presentation-score-fixtures.json').read_text())
+SCORES=json.loads((Path(__file__).resolve().parents[3]/'scoring/fixtures/presentation-score-fixtures.json').read_text(encoding="utf-8"))
 @pytest.mark.parametrize('case',SCORES,ids=lambda c:c['name'])
 def test_full_score_parity(case):
     result=score(case['metrics'])

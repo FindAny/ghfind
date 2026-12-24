@@ -22,7 +22,7 @@ import type { ByoKey, ScanResult } from "./types.js";
 import { catalog, DEFAULT_HOST } from "./catalog.js";
 import { DEFAULT_BOT_HOST, runBot } from "./bot.js";
 
-const VERSION: string = "0.2.0";
+const VERSION: string = "0.3.0";
 const DEFAULT_RELEASE_URL = "https://api.github.com/repos/hikariming/ghfind/releases/latest";
 const VALID_OUTPUTS = new Set(["json", "pretty", "markdown"]);
 const SUB_SCORE_ORDER = [
@@ -282,22 +282,6 @@ async function cmdRoast(positional: string[], flags: Flags): Promise<void> {
   out("");
   out(roast.report);
   out(profileLink(host, username));
-}
-
-async function cmdVs(positional: string[], flags: Flags): Promise<void> {
-  const a = usernameArg(positional, 1);
-  const b = usernameArg(positional, 2);
-  const host = resolveHost(flags);
-  const result = await client(flags).vs(a, b);
-  if (outputMode(flags) === "json") {
-    outJson(result);
-    return;
-  }
-  if (result.winner) out(`winner: ${result.winner}${result.bucket ? ` (${result.bucket})` : ""}`);
-  else out(`result: tie${result.reason ? ` (${result.reason})` : ""}`);
-  const verdict = result.verdict?.[flags.lang === "en" ? "en" : "zh"];
-  if (verdict) out(verdict);
-  out(`\n→ ${host}/vs/${encodeURIComponent(a)}/${encodeURIComponent(b)}`);
 }
 
 async function cmdExists(positional: string[], flags: Flags): Promise<void> {
@@ -608,7 +592,7 @@ function printUpdateInstallResult(result: Record<string, unknown>, mode: string)
 }
 
 function printHelp(): void {
-  out("ghfind — score any GitHub account 0-100 (deterministic, no LLM) + roasts, battles, leaderboards.");
+  out("ghfind — score any GitHub account 0-100 (deterministic, no LLM) + roasts, leaderboards.");
   out("");
   out("Usage: ghfind <command> [options]");
   out("");
@@ -617,7 +601,6 @@ function printHelp(): void {
   out("  scan <user>           Full evidence payload via POST /api/scan (heavy; needs --api-key in prod). --verify to re-score it locally.");
   out("  verify <scan.json|->  Recompute a saved scan's score locally with the public scoring module (offline).");
   out("  roast <user>          Human-facing roast report (LLM). --byo-* to use your own model.");
-  out("  vs <a> <b>            Head-to-head verdict (winner deterministic).");
   out("  exists <user>         Check a GitHub login exists (client-side; never touches ghfind).");
   out("  search <query>        Prefix autocomplete over scored accounts.");
   out("  leaderboard           Ranked profiles. --view trending|score|heat|progress --window all|24h|7d|30d");
@@ -663,8 +646,6 @@ export async function run(argv: string[] = process.argv.slice(2)): Promise<void>
         return await cmdVerify(positional, flags);
       case "roast":
         return await cmdRoast(positional, flags);
-      case "vs":
-        return await cmdVs(positional, flags);
       case "exists":
         return await cmdExists(positional, flags);
       case "search":

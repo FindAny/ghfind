@@ -24,6 +24,16 @@ from typing import Any, Dict, List, Mapping, Optional
 from ._risk import assess_risk
 
 SUBSCORE_MAX: Dict[str, float] = {
+    "account_maturity": 5,
+    "original_project_quality": 18,
+    "contribution_quality": 32,
+    "ecosystem_impact": 20,
+    "community_influence": 8,
+    "activity_authenticity": 17,
+}
+
+# Maxima of score versions before v20 (v10 through v19).
+LEGACY_SUBSCORE_MAX: Dict[str, float] = {
     "account_maturity": 10,
     "original_project_quality": 18,
     "contribution_quality": 27,
@@ -31,6 +41,21 @@ SUBSCORE_MAX: Dict[str, float] = {
     "community_influence": 8,
     "activity_authenticity": 17,
 }
+SUBSCORE_MAX_SINCE_VERSION = 20
+
+
+def sub_score_max_for(score_version: Optional[str]) -> Dict[str, float]:
+    """Dimension maxima for a stored score's version label; pre-v20 rows keep their own scale."""
+    import re
+    match = re.fullmatch(r"v(\d+)", score_version.strip()) if isinstance(score_version, str) else None
+    if match and int(match.group(1)) < SUBSCORE_MAX_SINCE_VERSION:
+        return dict(LEGACY_SUBSCORE_MAX)
+    return dict(SUBSCORE_MAX)
+
+
+# Contribution evidence is computed on its historical 27-point scale, then
+# mapped onto the v20 32-point dimension by contribution_transfer.
+CONTRIBUTION_EVIDENCE_SCALE = 27
 
 
 def _nz(value: Any, default: Any) -> Any:
@@ -192,7 +217,7 @@ def _contribution_evidence_bounds(m: Mapping[str, Any]):
     prestige_cap=20+3*smooth((prestige-.3)/.5)+4*strong_prestige+2.5*core_protection*(1-strong_prestige)
     # Own stars cannot bypass outside adoption. Missing counts mean unknown,
     # so recognition stays out of the ceiling.
-    bounds = [27, 27-(27-prestige_cap)*volume]
+    bounds = [CONTRIBUTION_EVIDENCE_SCALE, 27-(27-prestige_cap)*volume]
     if m.get("external_merged_pr_count") is not None:
         external = max(0, min(m["external_merged_pr_count"], m["merged_pr_count"]))
         own = max(0, m["merged_pr_count"]-external)
@@ -226,6 +251,127 @@ def saturate_toward(raw: float, ceiling: float) -> float:
 
 def _clamp01(value: float) -> float:
     return max(0.0, min(1.0, value))
+
+
+# v20 review stewardship. Constants mirror scoring/src/score.ts.
+REVIEW_PRESTIGE_LOG10_FLOOR = 1.5
+REVIEW_PRESTIGE_LOG10_SPAN = 2.5
+REVIEW_LANDED_MULTIPLE = 8
+REVIEW_REPO_CODE_FULL_AT = 10
+REVIEW_LOG_UNIT = 10
+REVIEW_LOG_REFERENCE = 1000
+REVIEW_POINTS_AT_REFERENCE = 4
+REVIEW_POINTS_MAX = REVIEW_POINTS_AT_REFERENCE  # raw points at the reference, not a cap
+REVIEW_ACCOUNT_CODE_FULL_AT = 30
+REVIEW_CONTENT_FLOOR = 0.25
+REVIEW_OWN_AUTHORS_FLOOR = 2
+REVIEW_OWN_AUTHORS_FULL_AT = 8
+
+# v20 account maturity (max 5) and the contribution transfer (27-point evidence -> 32).
+MATURITY_AGE_POINTS = 3
+MATURITY_AGE_FULL_YEARS = 7
+MATURITY_SPAN_POINTS = 2
+MATURITY_SPAN_FULL_YEARS = 5
+CONTRIBUTION_TRANSFER_POINTS = 5
+CONTRIBUTION_TRANSFER_FULL_AT = 20
+
+
+def _smooth_step(value: float) -> float:
+    x = _clamp01(value)
+    return x * x * (3 - 2 * x)
+
+
+def _finite(value: Any) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        return 0.0
+    return float(value)
+
+
+def review_repo_prestige(stars: float) -> float:
+    s = max(0.0, _finite(stars))
+    return _smooth_step((math.log10(s + 1) - REVIEW_PRESTIGE_LOG10_FLOOR) / REVIEW_PRESTIGE_LOG10_SPAN)
+
+
+def review_repo_weight(r: Mapping[str, Any]) -> float:
+    landed = max(0.0, _finite(r.get("landed")))
+    content = 1 - (1 - REVIEW_CONTENT_FLOOR) * min(1.0, max(0.0, _finite(r.get("content_share"))))
+    adoption = (_smooth_step((max(0.0, _finite(r.get("outside_authors"))) - REVIEW_OWN_AUTHORS_FLOOR)
+                             / (REVIEW_OWN_AUTHORS_FULL_AT - REVIEW_OWN_AUTHORS_FLOOR))
+                if r.get("own") is True else 1.0)
+    return review_repo_prestige(r.get("stars")) * _smooth_step(landed / REVIEW_REPO_CODE_FULL_AT) * content * adoption
+
+
+def effective_reviews(m: Mapping[str, Any]) -> float:
+    best: Dict[str, float] = {}
+    for r in m.get("review_repos") or []:
+        if not r or not isinstance(r.get("repo"), str):
+            continue
+        reviewed = max(0.0, _finite(r.get("reviewed_prs")))
+        landed = max(0.0, _finite(r.get("landed")))
+        counted = min(reviewed, REVIEW_LANDED_MULTIPLE * landed)
+        if r.get("merged_external") is not None:
+            counted = min(counted, max(0.0, _finite(r.get("merged_external"))))
+        value = review_repo_weight(r) * counted
+        key = r["repo"].lower()
+        best[key] = max(best.get(key, 0.0), value)
+    return sum(best.values())
+
+
+def review_log_signal(m: Mapping[str, Any]) -> float:
+    """Uncapped: 1 at 1000 effective reviews and still rising. Possible PR flooders earn none."""
+    if m.get("pr_flood_suspect") is True:
+        return 0.0
+    effective = effective_reviews(m)
+    if not effective > 0:
+        return 0.0
+    signal = math.log10(1 + effective / REVIEW_LOG_UNIT) / math.log10(1 + REVIEW_LOG_REFERENCE / REVIEW_LOG_UNIT)
+    code = max(max(0, m["merged_pr_count"]), max(0, _nz(m.get("impact_commit_count"), 0)) / 4)
+    return signal * _smooth_step(code / REVIEW_ACCOUNT_CODE_FULL_AT)
+
+
+def review_stewardship(m: Mapping[str, Any]) -> float:
+    return min(1.0, review_log_signal(m))
+
+
+def review_contribution_points(m: Mapping[str, Any]) -> float:
+    return REVIEW_POINTS_AT_REFERENCE * review_log_signal(m)
+
+
+def contribution_ceiling_v20(m: Mapping[str, Any]) -> float:
+    ceiling = contribution_evidence_ceiling(m)
+    if not math.isfinite(ceiling) or ceiling >= CONTRIBUTION_EVIDENCE_SCALE:
+        return ceiling
+    return ceiling + (CONTRIBUTION_EVIDENCE_SCALE - ceiling) * review_stewardship(m)
+
+
+def account_maturity(age_years: float, years_active: float) -> float:
+    age = max(0.0, _finite(age_years))
+    years = max(0.0, _finite(years_active))
+    return (MATURITY_AGE_POINTS * min(age / MATURITY_AGE_FULL_YEARS, 1.0)
+            + MATURITY_SPAN_POINTS * min(years / MATURITY_SPAN_FULL_YEARS, 1.0))
+
+
+def contribution_transfer(evidence: float) -> float:
+    e = max(0.0, evidence)
+    return e + CONTRIBUTION_TRANSFER_POINTS * min(1.0, e / CONTRIBUTION_TRANSFER_FULL_AT)
+
+
+def follow_ratio_points(followers: float, following: float) -> float:
+    if following > 2000 and followers < following * 0.3:
+        return 0.0
+    if following == 0:
+        return 3.0 if followers > 0 else 0.0
+    ratio = followers / following
+    return 3 if ratio >= 2 else 2 if ratio >= 1 else 1.5 if ratio >= 0.5 else 1
+
+
+def follow_ratio_relief(followers: float, following: float, work_points: float) -> float:
+    if not following > 0 or not followers > 0:
+        return 0.0
+    mass = _smooth_step(math.log10(followers + 1) - 2)
+    ratio_gate = _smooth_step((followers / following - 0.1) / 0.2)
+    work = _smooth_step((work_points - 15) / 25)
+    return 3 * mass * ratio_gate * work
 
 
 def impact_substance(m: Mapping[str, Any]) -> float:
@@ -406,16 +552,13 @@ def score(m: Mapping[str, Any]) -> Dict[str, Any]:
         "activity_authenticity": 0,
     }
 
-    # 1. Account Maturity (10)
-    age_pts = min(m["account_age_years"] / 6.0, 1.0) * 7
-    years = m["contribution_years_active"]
-    span_pts = 0 if years == 0 else 1 if years == 1 else 2 if years == 2 else 3
-    sub["account_maturity"] = round(age_pts + span_pts, 1)
+    # 1. Account Maturity (5 in v20; was 10)
+    sub["account_maturity"] = round(account_maturity(m["account_age_years"], m["contribution_years_active"]), 1)
 
     # 2. Original Project Quality (18)
     sub["original_project_quality"] = max(original_project_quality(m), max(0,min(18,m.get("personal_original_project_quality_score",0))))
 
-    # 3. Contribution Quality (27)
+    # 3. Contribution Quality (32 in v20; was 27), computed on the 27-point evidence scale.
     pr_volume_raw = log_ratio(m["merged_pr_count"], 200) * 16
     pr_volume = max(0, pr_volume_raw - doc_like_pr_volume_discount(m, pr_volume_raw))
     has_closed_pr_breakdown = (
@@ -442,12 +585,11 @@ def score(m: Mapping[str, Any]) -> Dict[str, Any]:
         + acceptance - doc_like_pr_volume_discount(m, acceptance)
         + issue_pts
         + high_impact_core_pr_bonus(m) * (1-(1-presentation_discount(m))*.8)
+        + review_contribution_points(m)
         - author_self_closed_external_penalty(m)
     )
-    sub["contribution_quality"] = round(
-        saturate_toward(max(0, contribution_quality_raw), contribution_evidence_ceiling(m)),
-        1,
-    )
+    contribution_evidence = saturate_toward(max(0, contribution_quality_raw), contribution_ceiling_v20(m))
+    sub["contribution_quality"] = round(contribution_transfer(contribution_evidence), 1)
 
     # 4. Ecosystem & Maintainer Impact (20)
     substance = impact_substance(m)
@@ -466,13 +608,12 @@ def score(m: Mapping[str, Any]) -> Dict[str, Any]:
     follower_pts = log_ratio(m["followers"], 2000) * 5
     following = m["following"]
     followers = m["followers"]
-    if following > 2000 and followers < following * 0.3:
-        ratio_pts = 0.0
-    elif following == 0:
-        ratio_pts = 3.0 if followers > 0 else 0.0
-    else:
-        ratio = followers / following
-        ratio_pts = 3 if ratio >= 2 else 2 if ratio >= 1 else 1.5 if ratio >= 0.5 else 1
+    # Work points stay on v19's 65-point scale (contribution on its 27-point evidence scale).
+    work_points = sub["original_project_quality"] + round(contribution_evidence, 1) + sub["ecosystem_impact"]
+    ratio_pts = max(
+        follow_ratio_points(followers, following),
+        follow_ratio_relief(followers, following, work_points),
+    )
     community_raw = follower_pts + ratio_pts
     sub["community_influence"] = round(
         min(community_raw, 2.5) if _has_social_only_dormant_signal(m) else community_raw, 1
