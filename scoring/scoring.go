@@ -736,9 +736,9 @@ func tierFor(final float64) (string, string) {
 	case final >= 70:
 		return "人上人", "优质贡献者 · 值得信任"
 	case final >= 40:
-		return "NPC", "普通账号 · 特征平庸存疑"
+		return "NPC", "稳步积累 · 继续打磨作品"
 	default:
-		return "拉完了", "低价值 · 疑似刷量/AI 机器人"
+		return "拉完了", "起步阶段 · 多练多攒作品"
 	}
 }
 

@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 适用对象 | 客户技术团队、合作方、运维与审计人员 |
-| 文档版本 | 1.0（2026-11-08） |
+| 文档版本 | 1.1（2026-12-16） |
 | 维护方 | FindAny（ghfind 维护团队） |
 | 配套文档 | 设计细节：[architecture.md](./architecture.md)（英文）；操作手册：[runbook.md](./runbook.md)（英文） |
 
@@ -18,20 +18,21 @@ ghfind 是 GitHub 开发者与开源项目的评估平台，生产站点为 <htt
 | 特性 | 说明 |
 | --- | --- |
 | 运行平台 | Cloudflare Workers、D1（SQL 数据库）、R2（对象存储）、Durable Objects、Queues、Containers |
-| 发布方式 | 事件驱动：任一代码仓库发布版本后，自动组合三个仓库的最新已验证版本并部署 |
+| 发布方式 | 事件驱动：任一代码仓库发布版本后，自动组合四个仓库的最新已验证版本并部署 |
 | 质量门禁 | 合并前检查 → 合并后全量测试 → 部署提交再次全量测试 → 部署后冒烟测试 → 失败自动回滚 |
-| 可追溯性 | 每次生产部署对应一个公开提交，精确记录三个仓库各自的版本与提交号 |
+| 可追溯性 | 每次生产部署对应一个公开提交，精确记录四个仓库各自的版本与提交号 |
 | 评分透明 | 评分算法开源，任何人都可以核对线上分数所用的评分代码版本 |
 
 ## 2. 代码仓库与职责
 
-代码分布在三个 GitHub 仓库中，构建时组装成一个完整的工作区。
+代码分布在四个 GitHub 仓库中，构建时组装成一个完整的工作区。
 
 | 仓库 | 可见性 | 内容 |
 | --- | --- | --- |
 | `FindAny/ghfind` | 公开 | 评分模块（TypeScript / Go / Python 三种实现，结果保持一致）、SDK、命令行工具，以及**全部 CI/CD 与部署流水线**（部署中心） |
 | `FindAny/ghfind-server` | 私有 | 后端：API、数据采集、数据库迁移、各 Worker、运维脚本与内部文档 |
 | `FindAny/ghfind-frontend` | 私有 | 前端：Astro 站点、React 组件、多语言文案、静态资源 |
+| `FindAny/ghfind-mobile` | 私有 | 移动端：`apps/mobile` 页面与 `ghfind-mobile` Worker，复用工作区库和后端读取器 |
 
 设计要点：
 
@@ -71,7 +72,7 @@ ghfind 是 GitHub 开发者与开源项目的评估平台，生产站点为 <htt
 ② 维护者打版本标签 vX.Y.Z
 ③ 发布流水线：确认该提交的 CI 确实通过 → 标记为“已验证版本”（rel/vX.Y.Z）
    → 发布 GitHub Release → 立即触发组合（事件驱动，无轮询）
-④ 组合：取三个仓库各自最新的已验证版本 → 试组装确认无冲突
+④ 组合：取四个仓库各自最新的已验证版本 → 试组装确认无冲突
    → 生成部署提交（公开代码 + 版本清单）→ 推送到公开仓库的 deploy 分支
 ⑤ deploy 分支 CI：在完整组装的工作区上运行全量测试
    （应用检查、发布校验）
@@ -134,7 +135,7 @@ ghfind 是 GitHub 开发者与开源项目的评估平台，生产站点为 <htt
 | 需要立即止损 | 在 Cloudflare 上把 Worker 回滚到指定版本，秒级生效 | 不回滚数据库 |
 | 发布未能触发组合 | 版本已验证但未部署；维护者手动运行一次组合即可 | 无 |
 
-每次生产部署的 Worker 版本都带有对应部署提交的标记，可以从 Cloudflare 的版本记录追溯到三个仓库的具体代码。
+每次生产部署的 Worker 版本都带有对应部署提交的标记，可以从 Cloudflare 的版本记录追溯到四个仓库的具体代码。
 
 ## 9. 安全与合规
 
@@ -164,7 +165,8 @@ gh workflow run compose-release.yml -R FindAny/ghfind -f dry_run=true
 
 # 回滚：把指定版本重新组合并部署
 gh workflow run compose-release.yml -R FindAny/ghfind \
-  -f ghfind=vA.B.C -f ghfind_server=vD.E.F -f ghfind_frontend=vG.H.I -f force=true
+  -f ghfind=vA.B.C -f ghfind_server=vD.E.F -f ghfind_frontend=vG.H.I \
+  -f ghfind_mobile=vJ.K.L -f force=true
 
 # 查看当前线上版本清单
 git fetch origin deploy && git show origin/deploy:components.manifest.json
@@ -181,7 +183,7 @@ git fetch origin deploy && git show origin/deploy:components.manifest.json
 | 术语 | 含义 |
 | --- | --- |
 | 已验证版本 | 带 `rel/vX.Y.Z` 标记的版本，表示该提交的 CI 已通过 |
-| 组合（compose） | 把三个仓库的指定版本合成一个部署提交的过程 |
+| 组合（compose） | 把四个仓库的指定版本合成一个部署提交的过程 |
 | deploy 分支 | 公开仓库中专门存放部署提交的分支，只有发布机器人能写入 |
-| 版本清单 | `components.manifest.json`，记录一次部署中三个仓库各自的版本与提交号 |
+| 版本清单 | `components.manifest.json`，记录一次部署中四个仓库各自的版本与提交号 |
 | 冒烟测试 | 部署后对线上关键页面与接口做的只读快速检查 |

@@ -69,6 +69,23 @@ func TestClientRoastParsesMetaFrames(t *testing.T) {
 	}
 }
 
+func TestClientRoastErrorFramePreservesServerCode(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/roast" {
+			t.Fatalf("unexpected path %s", r.URL.Path)
+		}
+		_, _ = w.Write([]byte("\x1fE{\"error\":\"llm_quota\"}\n"))
+	}))
+	defer server.Close()
+
+	client := Client{Host: server.URL, HTTP: server.Client()}
+	_, err := client.Roast(context.Background(), map[string]any{"metrics": map[string]any{"username": "DemoDev"}}, "zh", nil)
+	apiErr, ok := err.(APIError)
+	if !ok || apiErr.Code != "llm_quota" {
+		t.Fatalf("expected APIError code llm_quota, got %#v (type %T)", err, err)
+	}
+}
+
 func TestClientDiscoveryGETs(t *testing.T) {
 	var paths []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

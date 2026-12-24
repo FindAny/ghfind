@@ -32,7 +32,10 @@ func TestScoreMatchesCanonicalNodeFixtures(t *testing.T) {
 	for name, fixture := range fixtures {
 		t.Run(name, func(t *testing.T) {
 			got := Score(fixture.Input)
-			if !reflect.DeepEqual(got.SubScores, fixture.Expected.SubScores) || got.BaseScore != fixture.Expected.BaseScore {
+			if !reflect.DeepEqual(got.SubScores, fixture.Expected.SubScores) ||
+				got.BaseScore != fixture.Expected.BaseScore ||
+				got.Tier != fixture.Expected.Tier ||
+				got.TierLabel != fixture.Expected.TierLabel {
 				gotJSON, _ := json.MarshalIndent(got, "", "  ")
 				wantJSON, _ := json.MarshalIndent(fixture.Expected, "", "  ")
 				t.Fatalf("six-dimension score mismatch\n got: %s\nwant: %s", gotJSON, wantJSON)
