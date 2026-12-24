@@ -253,10 +253,18 @@ func parseRoastHTTPResponse(res *http.Response) (RoastResult, error) {
 			continue
 		}
 		if strings.HasPrefix(line, streamFramePrefix+"E") {
+			raw := strings.TrimPrefix(line, streamFramePrefix+"E")
+			code := "roast_stream_failed"
+			var payload map[string]any
+			if json.Unmarshal([]byte(raw), &payload) == nil {
+				if value, ok := payload["error"].(string); ok && value != "" {
+					code = value
+				}
+			}
 			return RoastResult{}, APIError{
 				Status: res.StatusCode,
-				Code:   "roast_stream_failed",
-				Body:   strings.TrimPrefix(line, streamFramePrefix+"E"),
+				Code:   code,
+				Body:   raw,
 			}
 		}
 		report = append(report, line)
