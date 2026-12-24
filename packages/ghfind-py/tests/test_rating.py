@@ -7,7 +7,7 @@ from pathlib import Path
 from ghfind import _cli
 
 FIXTURE = json.loads(
-    (Path(__file__).resolve().parents[3] / "scoring" / "fixtures" / "rating-ladder.json").read_text()
+    (Path(__file__).resolve().parents[3] / "scoring" / "fixtures" / "rating-ladder.json").read_text(encoding="utf-8")
 )
 
 
