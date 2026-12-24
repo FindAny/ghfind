@@ -493,8 +493,8 @@ def tier_for(final: float) -> Dict[str, str]:
     if final >= 70:
         return {"tier": "人上人", "tier_label": "优质贡献者 · 值得信任"}
     if final >= 40:
-        return {"tier": "NPC", "tier_label": "普通账号 · 特征平庸存疑"}
-    return {"tier": "拉完了", "tier_label": "低价值 · 疑似刷量/AI 机器人"}
+        return {"tier": "NPC", "tier_label": "稳步积累 · 继续打磨作品"}
+    return {"tier": "拉完了", "tier_label": "起步阶段 · 多练多攒作品"}
 
 
 _TIER_THRESHOLDS = [
