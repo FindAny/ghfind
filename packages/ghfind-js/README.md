@@ -98,8 +98,10 @@ ghfind verify s.json                   # offline, any time later (or: ghfind ver
 changes the local install.
 
 Use `ghfind update install --method binary --dry-run` to inspect the selected
-release asset and target path, then remove `--dry-run` to replace the current
-binary. Package-manager shortcuts are explicit:
+release asset and target path, then remove `--dry-run` to replace a standalone
+binary. When the CLI is running from the npm package, binary self-update refuses
+to overwrite the JavaScript entrypoint; use `--method npm` (or pass an explicit
+`--target`). Package-manager shortcuts are explicit:
 
 ```bash
 ghfind update npm --dry-run

@@ -182,4 +182,20 @@ describe("offline commands", () => {
     expect(payload.status).toBe("dry_run");
     expect(payload.command).toEqual(["npm", "install", "-g", "@hikariming/ghfind@latest"]);
   });
+
+  it("refuses to replace the npm JavaScript entrypoint with a binary", async () => {
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const exit = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+      throw new Error(`exit ${code}`);
+    }) as never);
+    const original = process.argv[1];
+    process.argv[1] = "/tmp/ghfind-cli.js";
+    try {
+      await expect(run(["update", "install", "--method", "binary", "--dry-run"])).rejects.toThrow("exit 1");
+      expect(String(stderr.mock.calls[0][0])).toContain("npm JavaScript entrypoint");
+      expect(exit).toHaveBeenCalledWith(1);
+    } finally {
+      process.argv[1] = original;
+    }
+  });
 });
