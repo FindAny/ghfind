@@ -100,6 +100,31 @@ export interface ImpactRepo {
 
 export type SignatureImpactRepo = ImpactRepo;
 
+/**
+ * v20: other people's pull requests this user reviewed in one repository.
+ * Only repositories that already passed co-creator attribution (substantive
+ * authored code there) are emitted by `reviewReposFromTopRepos`, so a review
+ * count never stands without code in the same repository.
+ */
+export interface ReviewRepo {
+  repo: string;
+  stars: number;
+  /** issueCount of `repo:R is:pr reviewed-by:LOGIN -author:LOGIN` (self-reviews excluded). */
+  reviewed_prs: number;
+  /** The user's own landed work in the same repo: merged PRs + commits / 4. */
+  landed: number;
+  /** Repo owned by the account itself (v20 own-repo review credit). Own repos
+   * earn credit only with real outside adoption (`outside_authors`). */
+  own?: boolean;
+  /** Distinct established, non-bot, non-insider authors of substantive merged
+   * PRs in the sampled merged PRs (own-repo community facts). */
+  outside_authors?: number;
+  /** Other people's merged PRs in the repo: counted reviews never exceed it. */
+  merged_external?: number;
+  /** 0..1 content / skill / prompt classification of the repo (TopRepo.content_skill_share). */
+  content_share?: number;
+}
+
 export interface SignatureWorkCluster {
   repo: string;
   stars: number;
@@ -254,6 +279,13 @@ export interface RawMetrics {
   impact_repos?: ImpactRepo[];
   impact_repo_count?: number;
   impact_commit_count?: number;
+  /** v20 review evidence per attributed repository. Missing on older
+   * snapshots: review credit is then zero and the v19 contribution score stands. */
+  review_repos?: ReviewRepo[];
+  /** GraphQL `contributionsCollection.totalPullRequestReviewContributions`
+   * (trailing year, all repositories). Recorded for display and future
+   * calibration; v20 does not score it (no repository or self-review filter). */
+  pr_review_contributions_last_year?: number;
   /** GitHub rejected the per-repository commit contribution graph for this
    * account, so impact uses native merged PRs but cannot credit commit-only work. */
   commit_contribution_aggregation_unavailable?: boolean;

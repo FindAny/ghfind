@@ -40,3 +40,11 @@ def test_no_empty_org_star_credit(overrides):
     r = dict(f['repo'], **overrides)
     assert compute_impact_from_contrib_map([r], 'fixture-account-070')['impact_repo_count'] == 0
     assert not is_ecosystem_impact_pr(dict(repo=r['repo'], repo_stars=520, trivial=False), 'fixture-account-070', [r])
+
+
+def test_ecosystem_impact_pr_requires_full_project_share():
+    f = json.loads((FIXTURES / 'attributed-impact-fixture.json').read_text())
+    r = dict(f['repo'], attribution_share=0.5)
+    assert not is_ecosystem_impact_pr(
+        dict(repo=r['repo'], repo_stars=100, trivial=False), 'fixture-account-070', [r]
+    )

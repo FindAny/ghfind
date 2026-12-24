@@ -75,14 +75,6 @@ CATALOG: List[Capability] = [
         "agent_guidance": "Only for the human-facing report. Use scan/score/get_score for facts. Pass byo_key for your own model.",
     },
     {
-        "method": "vs",
-        "api": ["POST /api/vs-verdict"],
-        "summary": "Head-to-head verdict for two scored accounts.",
-        "llm": True,
-        "response_semantics": "Winner + bucket are deterministic; verdict/advice prose is LLM and may be null.",
-        "agent_guidance": "Both accounts must already be scored. Winner is reliable even when prose is null.",
-    },
-    {
         "method": "leaderboard",
         "api": ["GET /api/leaderboard"],
         "summary": "Ranked public profiles (Hall of Fame / trending / heat / progress).",
@@ -115,8 +107,8 @@ CATALOG: List[Capability] = [
         "agent_guidance": "Platform overview only.",
     },
     {
-        "method": "badge_url / card_url / vs_card_url",
-        "api": ["GET /api/badge/{username}", "GET /api/card/{username}", "GET /api/card/vs/{a}/{b}"],
+        "method": "badge_url / card_url",
+        "api": ["GET /api/badge/{username}", "GET /api/card/{username}"],
         "summary": "Build image URLs (SVG badge, OG PNG cards). Pure — no request.",
         "llm": False,
         "response_semantics": "Returns a URL string.",

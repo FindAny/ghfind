@@ -40,7 +40,6 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
       MOBILE_MODE: ${{ vars.GHFIND_MOBILE_MODE || 'off' }}
-      PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.PUBLIC_TURNSTILE_SITE_KEY }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -90,7 +89,7 @@ jobs:
           path: ${{ runner.temp }}/mobile-before.json
           if-no-files-found: error
           retention-days: 30
-      - name: Prepare mobile runtime
+      - name: Check the mobile Worker target
         if: steps.current.outputs.current == 'true'
         run: node .github/compose/mobile-release.mjs mobile-runtime
       - name: Build mobile before changing production

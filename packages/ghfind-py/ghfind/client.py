@@ -1,9 +1,9 @@
 """Official Python client for the ghfind API (https://ghfind.com).
 
 Every method is an atomic capability backed by one public endpoint. Scoring
-(``scan``, ``score``, ``get_score``, the ``vs`` winner) is deterministic and never
-calls an LLM. Only ``roast``/``vs`` *prose* uses an LLM, and ``roast`` accepts a
-bring-your-own key so you can run it through your own model.
+(``scan``, ``score``, ``get_score``) is deterministic and never calls an LLM. Only
+``roast`` prose uses an LLM, and it accepts a bring-your-own key so you can run it
+through your own model.
 
 Zero runtime dependencies (standard-library ``urllib``). A ``transport`` callable
 can be injected for testing or non-standard runtimes.
@@ -26,7 +26,9 @@ DEFAULT_HOST = "https://ghfind.com"
 _GITHUB_API = "https://api.github.com"
 _ROAST_META_HEADER = "x-roast-meta"
 _FRAME = "\x1f"
-_SCAN_JOB_TIMEOUT_SECONDS = 75.0
+# The server keeps collecting after a 202 for up to 300s and the web client
+# polls for 6 minutes; match that window so large-account scans can finish.
+_SCAN_JOB_TIMEOUT_SECONDS = 360.0
 _SCAN_JOB_POLL_SECONDS = 1.0
 
 # transport(method, url, headers, body) -> (status, text, response_headers)
@@ -80,7 +82,9 @@ class GhFind:
         raw = (host or os.environ.get("GHFIND_HOST") or os.environ.get("GITHUB_ROAST_HOST") or DEFAULT_HOST).strip()
         self.host = raw.rstrip("/")
         self._api_key = api_key
-        self._turnstile_token = turnstile_token
+        # turnstile_token is deprecated: ghfind no longer runs a Turnstile check.
+        # It stays accepted so existing callers keep working, but is never sent.
+        del turnstile_token
         self._github_token = github_token
         self._transport = transport or _urllib_transport
 
@@ -127,13 +131,16 @@ class GhFind:
         deadline = time.monotonic() + _SCAN_JOB_TIMEOUT_SECONDS
         last: object = None
         while True:
-            status, text, _ = self._transport("GET", self._absolute_url(location), {}, None)
+            status, text, headers = self._transport("GET", self._absolute_url(location), {}, None)
             if not 200 <= status < 300:
                 self._raise(status, text)
             payload = json.loads(text) if text else {}
             last = payload
-            if isinstance(payload, dict) and payload.get("result"):
-                return payload["result"]  # type: ignore[return-value]
+            if isinstance(payload, dict):
+                if payload.get("result"):
+                    return payload["result"]  # type: ignore[return-value]
+                if "metrics" in payload and "scoring" in payload:
+                    return payload  # type: ignore[return-value]
             job = payload.get("status") if isinstance(payload, dict) else None
             if isinstance(job, dict) and job.get("state") == "failed":
                 raise GhFindError("Scan job failed", status=status,
@@ -141,7 +148,16 @@ class GhFind:
             if time.monotonic() >= deadline:
                 raise GhFindError("Scan job timed out", status=202,
                                   code="scan_timeout", body=last)
-            time.sleep(_SCAN_JOB_POLL_SECONDS)
+            delay = _SCAN_JOB_POLL_SECONDS
+            retry_after = headers.get("retry-after") or headers.get("Retry-After")
+            if retry_after:
+                try:
+                    seconds = float(retry_after)
+                except ValueError:
+                    seconds = 0.0
+                if seconds > 0:
+                    delay = min(seconds, 30.0)
+            time.sleep(delay)
 
     # ---- GitHub existence check (client-side; does NOT touch ghfind) ----------
 
@@ -160,7 +176,7 @@ class GhFind:
         if tok:
             headers["authorization"] = f"Bearer {tok}"
         status, text, _ = self._transport(
-            "GET", f"{_GITHUB_API}/users/{urllib.parse.quote(username)}", headers, None
+            "GET", f"{_GITHUB_API}/users/{urllib.parse.quote(username, safe='')}", headers, None
         )
         if status == 404:
             return None
@@ -192,10 +208,7 @@ class GhFind:
         """
         if verify_exists:
             self._ensure_exists(username, github_token)
-        body: dict = {"username": username}
-        if self._turnstile_token:
-            body["turnstileToken"] = self._turnstile_token
-        status, text, headers = self._post("/api/scan", body)
+        status, text, headers = self._post("/api/scan", {"username": username})
         if not 200 <= status < 300:
             self._raise(status, text)
         if status == 202:
@@ -229,7 +242,7 @@ class GhFind:
         """
         if verify_exists:
             self._ensure_exists(username, github_token)
-        return self._get_json(f"/api/score/{urllib.parse.quote(username)}")  # type: ignore[return-value]
+        return self._get_json(f"/api/score/{urllib.parse.quote(username, safe='')}")  # type: ignore[return-value]
 
     # ---- Roast (LLM; bring-your-own key supported) ---------------------------
 
@@ -282,12 +295,6 @@ class GhFind:
                 report_lines.append(line)
         return {"meta": meta, "report": "\n".join(report_lines).strip("\n"), "progress": progress}
 
-    # ---- Battle / PK ---------------------------------------------------------
-
-    def vs(self, a: str, b: str) -> dict:
-        """Head-to-head verdict for two scored accounts (winner deterministic)."""
-        return self._post_json("/api/vs-verdict", {"a": a, "b": b})
-
     # ---- Discovery (deterministic, no LLM) -----------------------------------
 
     def leaderboard(self, view: Optional[str] = None, window: Optional[str] = None) -> dict:
@@ -311,10 +318,7 @@ class GhFind:
 
     def badge_url(self, username: str, lang: Optional[str] = None) -> str:
         q = f"?lang={lang}" if lang else ""
-        return f"{self.host}/api/badge/{urllib.parse.quote(username)}{q}"
+        return f"{self.host}/api/badge/{urllib.parse.quote(username, safe='')}{q}"
 
     def card_url(self, username: str) -> str:
-        return f"{self.host}/api/card/{urllib.parse.quote(username)}"
-
-    def vs_card_url(self, a: str, b: str) -> str:
-        return f"{self.host}/api/card/vs/{urllib.parse.quote(a)}/{urllib.parse.quote(b)}"
+        return f"{self.host}/api/card/{urllib.parse.quote(username, safe='')}"

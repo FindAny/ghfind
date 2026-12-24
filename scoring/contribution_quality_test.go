@@ -38,7 +38,8 @@ func TestContributionQualityRecognitionGolden(t *testing.T) {
 	for _, stars := range []float64{0, 950, 1000, 1050, 2507, 1000000} {
 		m := base
 		m.MaxStars = stars
-		if got := Score(m).SubScores.ContributionQuality; got < 19 || got > 20 {
+		// The cap bounds the 27-point evidence scale (19..20), mapped onto v20's 32 points.
+		if got := Score(m).SubScores.ContributionQuality; got < ContributionTransfer(19) || got > ContributionTransfer(20) {
 			t.Fatalf("own stars bypassed the smooth ceiling: %v", got)
 		}
 	}
