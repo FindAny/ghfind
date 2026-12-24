@@ -43,19 +43,12 @@ export async function snapshot(path) {
   console.log('Saved Worker deployment IDs and traffic percentages; no bindings or secrets.');
 }
 
-async function configureMobile() {
+function configureMobile() {
   mode(process.env.MOBILE_MODE || 'off');
   const path = 'apps/mobile/apps/web/wrangler.production.jsonc';
   const config = readConfig(path);
   if (config.name !== 'ghfind-mobile' || config.account_id !== ACCOUNT) throw Error('Unexpected mobile target');
-  const web = await cloudflare('ghfind-web/settings');
-  const bindings = web.bindings ?? [];
-  const key = process.env.PUBLIC_TURNSTILE_SITE_KEY || bindings.find(b =>
-    b.type === 'plain_text' && ['PUBLIC_TURNSTILE_SITE_KEY', 'NEXT_PUBLIC_TURNSTILE_SITE_KEY'].includes(b.name))?.text;
-  if (!key?.trim()) throw Error('Set Production variable PUBLIC_TURNSTILE_SITE_KEY to the existing production site key before rollout');
-  config.vars.PUBLIC_TURNSTILE_SITE_KEY = key.trim();
-  writeConfig(path, config);
-  console.log('Prepared mobile public runtime settings. OAuth stays on API.');
+  console.log('Checked the mobile Worker target. OAuth stays on API.');
 }
 
 export async function smoke(base, value, fetcher = fetch) {
@@ -107,7 +100,7 @@ export async function smokeAfterPropagation(base, value, fetcher = fetch, { atte
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const [command, arg] = process.argv.slice(2);
   if (command === 'snapshot') await snapshot(arg);
-  else if (command === 'mobile-runtime') await configureMobile();
+  else if (command === 'mobile-runtime') configureMobile();
   else if (command === 'router') {
     const path = 'apps/router/wrangler.jsonc';
     writeConfig(path, configureRouter(readConfig(path), arg));

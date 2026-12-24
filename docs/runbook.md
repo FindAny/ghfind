@@ -105,7 +105,7 @@ these inputs:
 
 | Input | Effect |
 | --- | --- |
-| `ghfind`, `ghfind_server`, `ghfind_frontend` | Pin that component to a tag. Empty means the latest verified release. |
+| `ghfind`, `ghfind_server`, `ghfind_frontend`, `ghfind_mobile` | Pin that component to a tag. Empty means the latest verified release. |
 | `force` | Recompose even when `deploy` already pins exactly these releases. |
 | `dry_run` | Compose and assemble, report the manifest, push nothing. |
 
