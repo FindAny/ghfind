@@ -30,9 +30,9 @@ var commandCatalog = []CommandInfo{
 		ResponseSemantics: "/api/scan returns factual structured scoring data: metrics, repository signals, PR signals, deterministic sub_scores, red_flags, and base final_score. " +
 			"It does not include writer-layer roast copy.",
 		AgentGuidance: "Use scan when you need objective account evidence or want to perform your own analysis. Treat this as the authoritative factual payload.",
-		Auth:          "Production /api/scan checks machine auth or Turnstile before reading scan cache or using the server GitHub token. When Turnstile is enabled, CLI calls need --api-key/GHFIND_API_KEY backed by server-side GITHUB_ROAST_CLI_API_KEY, or a Turnstile token. GITHUB_ROAST_API_KEY remains a compatibility alias.",
+		Auth:          "Optional. /api/scan needs no browser human check: calls without a key are anonymous and rate-limited per IP. --api-key/GHFIND_API_KEY (server-side GITHUB_ROAST_CLI_API_KEY) authenticates a machine caller; an invalid key returns 401. GITHUB_ROAST_API_KEY remains a compatibility alias. Deprecated: --turnstile-token and GHFIND_TURNSTILE_TOKEN are still accepted so old scripts keep working, but they are ignored and never sent.",
 		Args:          []Arg{{Name: "username", Required: true}},
-		Options:       []string{"--host", "--api-key", "--turnstile-token", "-o, --output"},
+		Options:       []string{"--host", "--api-key", "-o, --output"},
 	},
 	{
 		Name:    "score",
@@ -43,7 +43,7 @@ var commandCatalog = []CommandInfo{
 		ResponseSemantics: "GET /api/score returns a factual score payload: final_score, tier, tier_key, sub_scores, percentile. Never calls an LLM. " +
 			"Indexed accounts return stored data (source: indexed, with tags/roast_line); unseen accounts are admitted to the Go quick-scan worker path (source: quick, coverage: quick, includes red_flags). Compatible old stored scores may return source: legacy_v5_v5_v3 with stale: true. 404 only if the GitHub login does not exist.",
 		AgentGuidance: "Preferred first call: the cheapest, cacheable way to get a score — no auth, works even for never-seen accounts. Use scan when you also need the full metrics/repo/PR payload.",
-		Auth:          "None. GET /api/score is public, unauthenticated, edge-cached and rate-limited on the server. The heavy POST /api/scan is what needs --api-key/Turnstile in production.",
+		Auth:          "None. GET /api/score is public, unauthenticated, edge-cached and rate-limited on the server. The heavy POST /api/scan is rate-limited per IP for anonymous callers; --api-key authenticates a machine caller.",
 		Args:          []Arg{{Name: "username", Required: true}},
 		Options:       []string{"--host", "-o, --output"},
 	},
@@ -56,21 +56,9 @@ var commandCatalog = []CommandInfo{
 		ResponseSemantics: "/api/roast returns the website presentation report. It includes writer-layer style: roast tags, roast_line, jokes, sarcasm, and markdown commentary. " +
 			"It also returns meta with final_score, tier, tier_label, delta, and percentile.",
 		AgentGuidance: "Use roast only when you need the same web-facing report a human sees. Do not treat roast prose as independent factual evidence; for factual scoring use scan or score. Pass --byo-* to run the LLM through your own OpenAI-compatible provider instead of ghfind's model.",
-		Auth:          "Production /api/scan checks machine auth or Turnstile before reading scan cache or using the server GitHub token. When Turnstile is enabled, CLI calls need --api-key/GHFIND_API_KEY backed by server-side GITHUB_ROAST_CLI_API_KEY, or a Turnstile token. GITHUB_ROAST_API_KEY remains a compatibility alias.",
+		Auth:          "Optional. /api/scan needs no browser human check: calls without a key are anonymous and rate-limited per IP. --api-key/GHFIND_API_KEY (server-side GITHUB_ROAST_CLI_API_KEY) authenticates a machine caller; an invalid key returns 401. GITHUB_ROAST_API_KEY remains a compatibility alias. Deprecated: --turnstile-token and GHFIND_TURNSTILE_TOKEN are still accepted so old scripts keep working, but they are ignored and never sent.",
 		Args:          []Arg{{Name: "username", Required: true}},
-		Options:       []string{"--host", "--api-key", "--turnstile-token", "--lang", "--byo-base-url", "--byo-api-key", "--byo-model", "-o, --output"},
-	},
-	{
-		Name:              "vs",
-		Usage:             "ghfind vs <a> <b> [--lang zh|en] [-o json|pretty]",
-		Summary:           "Call /api/vs-verdict for a head-to-head verdict between two scored accounts.",
-		API:               []string{"POST /api/vs-verdict"},
-		Output:            []string{"json", "pretty"},
-		ResponseSemantics: "Winner and gap bucket are deterministic; verdict/advice prose is LLM and may be null when a side is below the floor or the pairing is cached. Both accounts must already be scored (404 need_both otherwise).",
-		AgentGuidance:     "Score both accounts first (score/scan). The winner is reliable even when the verdict prose is null.",
-		Auth:              "Does not require authentication.",
-		Args:              []Arg{{Name: "a", Required: true}, {Name: "b", Required: true}},
-		Options:           []string{"--host", "--lang", "-o, --output"},
+		Options:       []string{"--host", "--api-key", "--lang", "--byo-base-url", "--byo-api-key", "--byo-model", "-o, --output"},
 	},
 	{
 		Name:              "exists",
@@ -128,7 +116,7 @@ var commandCatalog = []CommandInfo{
 		Output:  []string{"json", "pretty"},
 		Auth:    "Does not contact the server.",
 		Args:    []Arg{},
-		Options: []string{"--host", "--api-key", "--turnstile-token", "-o, --output"},
+		Options: []string{"--host", "--api-key", "-o, --output"},
 	},
 	{
 		Name:              "update check",

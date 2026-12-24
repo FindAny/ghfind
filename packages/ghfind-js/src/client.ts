@@ -41,10 +41,11 @@ export interface GhFindOptions {
   /** Base URL of the ghfind deployment. Defaults to `GHFIND_HOST`, then the
    * legacy `GITHUB_ROAST_HOST` env var, then `https://ghfind.com`. */
   host?: string;
-  /** Machine API key sent as `Authorization: Bearer <key>` (bypasses Turnstile on
-   * POST /api/scan in production). */
+  /** Machine API key sent as `Authorization: Bearer <key>` for POST /api/scan.
+   * Without a key, scans are anonymous and rate-limited per IP. */
   apiKey?: string;
-  /** Cloudflare Turnstile token for browser callers of POST /api/scan. */
+  /** @deprecated ghfind no longer runs a Turnstile check. Accepted so existing
+   * callers keep compiling, but ignored and never sent. */
   turnstileToken?: string;
   /** Optional GitHub token for the client-side existence check. Not required —
    * without it, GitHub's public API is used (~60 req/h per IP). With it, the
@@ -95,14 +96,13 @@ function sleep(ms: number): Promise<void> {
  * Official client for the ghfind API (https://ghfind.com).
  *
  * Every method is an atomic capability backed by one public endpoint. Scoring
- * (`scan`, `score`, `getScore`, `vs` winner) is deterministic and never calls an
- * LLM. Only `roast`/`vs` *prose* uses an LLM, and `roast` accepts a
- * bring-your-own key so you can run it through your own model.
+ * (`scan`, `score`, `getScore`) is deterministic and never calls an LLM. Only
+ * `roast` prose uses an LLM, and it accepts a bring-your-own key so you can run
+ * it through your own model.
  */
 export class GhFind {
   readonly host: string;
   private readonly apiKey?: string;
-  private readonly turnstileToken?: string;
   private readonly githubToken?: string;
   private readonly fetchImpl: FetchLike;
 
@@ -115,7 +115,6 @@ export class GhFind {
     ).trim();
     this.host = raw.replace(/\/+$/, "");
     this.apiKey = options.apiKey;
-    this.turnstileToken = options.turnstileToken;
     this.githubToken = options.githubToken;
     const f = options.fetch ?? (globalThis.fetch as unknown as FetchLike | undefined);
     if (!f) {
@@ -291,10 +290,7 @@ export class GhFind {
     const res = await this.fetchImpl(`${this.host}/api/scan`, {
       method: "POST",
       headers: { "content-type": "application/json", ...this.authHeaders() },
-      body: JSON.stringify({
-        username,
-        ...(this.turnstileToken ? { turnstileToken: this.turnstileToken } : {}),
-      }),
+      body: JSON.stringify({ username }),
     });
     if (!res.ok) await this.readError(res);
     if (res.status === 202) {
@@ -417,20 +413,6 @@ export class GhFind {
     return { meta, report: reportLines.join("\n").replace(/^\n+|\n+$/g, ""), progress };
   }
 
-  // ---- Battle / PK -----------------------------------------------------------
-
-  /** Head-to-head verdict for two scored accounts. Winner + bucket are
-   * deterministic; savage prose is LLM (only when both clear the floor). */
-  vs(a: string, b: string): Promise<{
-    verdict: { zh: string; en: string } | null;
-    advice?: unknown;
-    winner?: string;
-    bucket?: string;
-    reason?: string;
-  }> {
-    return this.postJson("/api/vs-verdict", { a, b });
-  }
-
   // ---- Discovery (deterministic, no LLM) -------------------------------------
 
   /** Ranked public profiles. */
@@ -472,10 +454,5 @@ export class GhFind {
   /** URL of the 1200x630 OG card PNG for an account. */
   cardUrl(username: string): string {
     return `${this.host}/api/card/${encodeURIComponent(username)}`;
-  }
-
-  /** URL of the versus OG card PNG for two accounts. */
-  vsCardUrl(a: string, b: string): string {
-    return `${this.host}/api/card/vs/${encodeURIComponent(a)}/${encodeURIComponent(b)}`;
   }
 }

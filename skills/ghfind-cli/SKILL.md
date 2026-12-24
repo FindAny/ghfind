@@ -1,7 +1,7 @@
 ---
 name: ghfind-cli
 description: >
-  使用 ghfind CLI 评分、扫描、锐评、对比 GitHub 账号，并在终端浏览 ghfind.com
+  使用 ghfind CLI 评分、扫描、锐评 GitHub 账号，并在终端浏览 ghfind.com
   榜单和开发者目录。当用户想评估账号、识别刷量、生成评分徽章，或按语言、组织、仓库
   发现开发者时使用。若只需直接调用 REST/MCP、无需安装 CLI，优先使用 ghfind-score skill。
 license: AGPL-3.0-or-later
@@ -24,7 +24,7 @@ license: AGPL-3.0-or-later
 
 - 默认访问 `https://ghfind.com`。可用 `GHFIND_HOST` 或 `--host` 指定其他站点，
   例如本地服务 `--host http://localhost:3000`。
-- `score`、`vs`、`search`、`exists`、`stats`、`leaderboard` 和 `developers`
+- `score`、`search`、`exists`、`stats`、`leaderboard` 和 `developers`
   是公开命令，无需鉴权。`scan` 和 `roast` 使用的 `POST /api/scan` 在生产环境
   需要个人 API Token。在 https://ghfind.com/integrations 使用 GitHub 登录并创建，
   再设置 `GHFIND_API_KEY` 或传入 `--api-key`；请求使用 `Authorization: Bearer`。
@@ -51,11 +51,10 @@ ghfind scan <username> -o json      # 完整证据：指标、仓库、PR、维�
                                     # 生产环境需要 API Token
 ```
 
-展示与对比：
+展示：
 
 ```bash
 ghfind roast <username> --lang zh -o markdown
-ghfind vs <a> <b> -o json
 ```
 
 工具与发现：
@@ -126,8 +125,6 @@ bot 出问题时的标准流程：
   `sub_scores`、`red_flags` 和百分位。自动化判断应使用这些字段。
 - `roast` 返回网站面向人的锐评，包括标签、`roast_line` 和带有玩笑、讽刺的
   Markdown。只能将它用于面向用户的文案，不能把锐评文字当成独立事实证据。
-- `vs` 的胜者和分差区间由确定性规则给出；判词由 LLM 生成，也可能为空。
-  两个账号必须已经评分，否则返回 `404 need_both`。
 - `stats` / `leaderboard` / `developers` 是缓存的发现数据。对某个账号
   作具体判断前，应调用 `score` 或 `scan`。
 - 低分仅反映账号公开的 GitHub 足迹；私有组织中的工作不在评分范围内。

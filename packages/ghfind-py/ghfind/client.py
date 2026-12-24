@@ -1,9 +1,9 @@
 """Official Python client for the ghfind API (https://ghfind.com).
 
 Every method is an atomic capability backed by one public endpoint. Scoring
-(``scan``, ``score``, ``get_score``, the ``vs`` winner) is deterministic and never
-calls an LLM. Only ``roast``/``vs`` *prose* uses an LLM, and ``roast`` accepts a
-bring-your-own key so you can run it through your own model.
+(``scan``, ``score``, ``get_score``) is deterministic and never calls an LLM. Only
+``roast`` prose uses an LLM, and it accepts a bring-your-own key so you can run it
+through your own model.
 
 Zero runtime dependencies (standard-library ``urllib``). A ``transport`` callable
 can be injected for testing or non-standard runtimes.
@@ -82,7 +82,9 @@ class GhFind:
         raw = (host or os.environ.get("GHFIND_HOST") or os.environ.get("GITHUB_ROAST_HOST") or DEFAULT_HOST).strip()
         self.host = raw.rstrip("/")
         self._api_key = api_key
-        self._turnstile_token = turnstile_token
+        # turnstile_token is deprecated: ghfind no longer runs a Turnstile check.
+        # It stays accepted so existing callers keep working, but is never sent.
+        del turnstile_token
         self._github_token = github_token
         self._transport = transport or _urllib_transport
 
@@ -129,7 +131,7 @@ class GhFind:
         deadline = time.monotonic() + _SCAN_JOB_TIMEOUT_SECONDS
         last: object = None
         while True:
-            status, text, _ = self._transport("GET", self._absolute_url(location), {}, None)
+            status, text, headers = self._transport("GET", self._absolute_url(location), {}, None)
             if not 200 <= status < 300:
                 self._raise(status, text)
             payload = json.loads(text) if text else {}
@@ -146,7 +148,16 @@ class GhFind:
             if time.monotonic() >= deadline:
                 raise GhFindError("Scan job timed out", status=202,
                                   code="scan_timeout", body=last)
-            time.sleep(_SCAN_JOB_POLL_SECONDS)
+            delay = _SCAN_JOB_POLL_SECONDS
+            retry_after = headers.get("retry-after") or headers.get("Retry-After")
+            if retry_after:
+                try:
+                    seconds = float(retry_after)
+                except ValueError:
+                    seconds = 0.0
+                if seconds > 0:
+                    delay = min(seconds, 30.0)
+            time.sleep(delay)
 
     # ---- GitHub existence check (client-side; does NOT touch ghfind) ----------
 
@@ -197,10 +208,7 @@ class GhFind:
         """
         if verify_exists:
             self._ensure_exists(username, github_token)
-        body: dict = {"username": username}
-        if self._turnstile_token:
-            body["turnstileToken"] = self._turnstile_token
-        status, text, headers = self._post("/api/scan", body)
+        status, text, headers = self._post("/api/scan", {"username": username})
         if not 200 <= status < 300:
             self._raise(status, text)
         if status == 202:
@@ -287,12 +295,6 @@ class GhFind:
                 report_lines.append(line)
         return {"meta": meta, "report": "\n".join(report_lines).strip("\n"), "progress": progress}
 
-    # ---- Battle / PK ---------------------------------------------------------
-
-    def vs(self, a: str, b: str) -> dict:
-        """Head-to-head verdict for two scored accounts (winner deterministic)."""
-        return self._post_json("/api/vs-verdict", {"a": a, "b": b})
-
     # ---- Discovery (deterministic, no LLM) -----------------------------------
 
     def leaderboard(self, view: Optional[str] = None, window: Optional[str] = None) -> dict:
@@ -320,9 +322,3 @@ class GhFind:
 
     def card_url(self, username: str) -> str:
         return f"{self.host}/api/card/{urllib.parse.quote(username, safe='')}"
-
-    def vs_card_url(self, a: str, b: str) -> str:
-        return (
-            f"{self.host}/api/card/vs/{urllib.parse.quote(a, safe='')}/"
-            f"{urllib.parse.quote(b, safe='')}"
-        )
