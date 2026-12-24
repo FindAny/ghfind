@@ -36,12 +36,12 @@ def test_get_score():
     assert rec.calls[0]["method"] == "GET"
 
 
-def test_scan_posts_username_and_turnstile():
+def test_scan_posts_only_username_and_ignores_deprecated_turnstile_token():
     rec = Recorder(lambda *a: (200, json.dumps({"scoring": {"final_score": 42}}), {}))
     gh = GhFind("https://ghfind.com", turnstile_token="tok", transport=rec)
     gh.scan("octocat")
     body = json.loads(rec.calls[0]["body"].decode())
-    assert body == {"username": "octocat", "turnstileToken": "tok"}
+    assert body == {"username": "octocat"}
 
 
 def test_scan_follows_accepted_job_location():
@@ -152,6 +152,19 @@ def test_api_key_bearer_header():
     assert rec.calls[0]["headers"]["authorization"] == "Bearer secret"
 
 
+def test_path_parameters_encode_slashes():
+    rec = Recorder(lambda *a: (200, "{}", {}))
+    gh = GhFind("https://ghfind.com", github_token="ghp_test", transport=rec)
+
+    gh.get_github_user("../user/emails")
+    gh.get_score("../integrations")
+
+    assert rec.calls[0]["url"] == "https://api.github.com/users/..%2Fuser%2Femails"
+    assert rec.calls[1]["url"] == "https://ghfind.com/api/score/..%2Fintegrations"
+    assert gh.badge_url("a/b", lang="zh") == "https://ghfind.com/api/badge/a%2Fb?lang=zh"
+    assert gh.card_url("a/b") == "https://ghfind.com/api/card/a%2Fb"
+
+
 def test_error_raises_with_code():
     rec = Recorder(lambda *a: (404, json.dumps({"error": "account_not_found"}), {}))
     gh = GhFind(transport=rec)
@@ -260,4 +273,5 @@ def test_image_url_builders():
     gh = GhFind("https://ghfind.com", transport=lambda *a: (200, "{}", {}))
     assert gh.badge_url("torvalds", lang="zh") == "https://ghfind.com/api/badge/torvalds?lang=zh"
     assert gh.card_url("torvalds") == "https://ghfind.com/api/card/torvalds"
-    assert gh.vs_card_url("a", "b") == "https://ghfind.com/api/card/vs/a/b"
+    assert not hasattr(gh, "vs")
+    assert not hasattr(gh, "vs_card_url")

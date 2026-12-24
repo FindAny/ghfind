@@ -36,7 +36,8 @@
     "test": "vitest run --root .",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json",
     "boundary:check": "node ../scripts/check-scoring-boundary.mjs",
-    "fixtures:rating": "tsx tools/gen-rating-fixture.mts"
+    "fixtures:rating": "tsx tools/gen-rating-fixture.mts",
+    "fixtures:review-credit": "tsx tools/gen-review-credit-fixture.mts"
   },
   "devDependencies": {
     "@types/node": "^20",
