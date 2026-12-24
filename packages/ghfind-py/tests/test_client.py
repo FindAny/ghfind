@@ -100,6 +100,45 @@ def test_scan_waits_for_slow_background_job(monkeypatch):
     assert polls["n"] == 190
 
 
+def test_scan_polling_honors_retry_after(monkeypatch):
+    import ghfind.client as client_module
+
+    class FakeTime:
+        def __init__(self):
+            self.now = 0.0
+            self.sleeps = []
+
+        def monotonic(self):
+            return self.now
+
+        def sleep(self, seconds):
+            self.sleeps.append(seconds)
+            self.now += seconds
+
+    fake_time = FakeTime()
+    monkeypatch.setattr(client_module, "time", fake_time)
+    polls = {"n": 0}
+
+    def handler(method, url, headers, body):
+        if url.endswith("/api/scan"):
+            return (202, json.dumps({"error": "scan_pending"}),
+                    {"location": "/api/scan?username=octocat"})
+        polls["n"] += 1
+        if polls["n"] == 1:
+            return (202, json.dumps({"error": "scan_pending"}), {"retry-after": "7"})
+        if polls["n"] == 2:
+            return (202, json.dumps({"error": "scan_pending"}), {"Retry-After": "120"})
+        return (200, json.dumps({
+            "metrics": {"username": "octocat"},
+            "scoring": {"final_score": 42},
+        }), {})
+
+    gh = GhFind("https://ghfind.com", transport=Recorder(handler))
+    result = gh.scan("octocat")
+    assert result["scoring"]["final_score"] == 42
+    assert fake_time.sleeps == [7.0, 30.0]
+
+
 def test_score_returns_scoring_block():
     rec = Recorder(lambda *a: (200, json.dumps({"scoring": {"final_score": 42, "tier": "NPC"}}), {}))
     gh = GhFind(transport=rec)

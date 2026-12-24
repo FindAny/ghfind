@@ -131,7 +131,7 @@ class GhFind:
         deadline = time.monotonic() + _SCAN_JOB_TIMEOUT_SECONDS
         last: object = None
         while True:
-            status, text, _ = self._transport("GET", self._absolute_url(location), {}, None)
+            status, text, headers = self._transport("GET", self._absolute_url(location), {}, None)
             if not 200 <= status < 300:
                 self._raise(status, text)
             payload = json.loads(text) if text else {}
@@ -148,7 +148,16 @@ class GhFind:
             if time.monotonic() >= deadline:
                 raise GhFindError("Scan job timed out", status=202,
                                   code="scan_timeout", body=last)
-            time.sleep(_SCAN_JOB_POLL_SECONDS)
+            delay = _SCAN_JOB_POLL_SECONDS
+            retry_after = headers.get("retry-after") or headers.get("Retry-After")
+            if retry_after:
+                try:
+                    seconds = float(retry_after)
+                except ValueError:
+                    seconds = 0.0
+                if seconds > 0:
+                    delay = min(seconds, 30.0)
+            time.sleep(delay)
 
     # ---- GitHub existence check (client-side; does NOT touch ghfind) ----------
 
