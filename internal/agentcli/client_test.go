@@ -21,7 +21,7 @@ func TestClientScanCallsWebsiteAPI(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			t.Fatal(err)
 		}
-		if body["username"] != "DemoDev" || body["turnstileToken"] != "turnstile" {
+		if body["username"] != "DemoDev" || len(body) != 1 {
 			t.Fatalf("unexpected request body: %#v", body)
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -29,7 +29,7 @@ func TestClientScanCallsWebsiteAPI(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := Client{Host: server.URL, APIKey: "secret", TurnstileToken: "turnstile", HTTP: server.Client()}
+	client := Client{Host: server.URL, APIKey: "secret", HTTP: server.Client()}
 	scan, err := client.Scan(context.Background(), "DemoDev")
 	if err != nil {
 		t.Fatal(err)

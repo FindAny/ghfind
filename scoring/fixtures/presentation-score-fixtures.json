@@ -96,14 +96,14 @@
     },
     "expected": {
       "sub_scores": {
-        "account_maturity": 6,
+        "account_maturity": 2.3,
         "original_project_quality": 9.5,
-        "contribution_quality": 13.8,
+        "contribution_quality": 17.2,
         "ecosystem_impact": 3.4,
         "community_influence": 7.8,
         "activity_authenticity": 13
       },
-      "base_score": 53.5,
+      "base_score": 53.2,
       "red_flags": [],
       "risk_assessment": {
         "version": "v10",
@@ -120,7 +120,7 @@
       },
       "risk_notes": [],
       "total_penalty": 0,
-      "final_score": 53.5,
+      "final_score": 53.2,
       "tier": "NPC",
       "tier_label": "稳步积累 · 继续打磨作品"
     }
@@ -229,9 +229,9 @@
     },
     "expected": {
       "sub_scores": {
-        "account_maturity": 10,
+        "account_maturity": 5,
         "original_project_quality": 16.2,
-        "contribution_quality": 21.8,
+        "contribution_quality": 26.8,
         "ecosystem_impact": 7.1,
         "community_influence": 5.6,
         "activity_authenticity": 15.9
@@ -362,9 +362,9 @@
     },
     "expected": {
       "sub_scores": {
-        "account_maturity": 10,
+        "account_maturity": 5,
         "original_project_quality": 15.9,
-        "contribution_quality": 26.8,
+        "contribution_quality": 31.8,
         "ecosystem_impact": 18.9,
         "community_influence": 6.6,
         "activity_authenticity": 17
@@ -493,9 +493,9 @@
     },
     "expected": {
       "sub_scores": {
-        "account_maturity": 10,
+        "account_maturity": 5,
         "original_project_quality": 15.3,
-        "contribution_quality": 21.8,
+        "contribution_quality": 26.8,
         "ecosystem_impact": 15.8,
         "community_influence": 6.2,
         "activity_authenticity": 17
@@ -623,14 +623,14 @@
     },
     "expected": {
       "sub_scores": {
-        "account_maturity": 8,
+        "account_maturity": 3.8,
         "original_project_quality": 7.9,
-        "contribution_quality": 23.8,
+        "contribution_quality": 28.8,
         "ecosystem_impact": 14.7,
         "community_influence": 4.3,
         "activity_authenticity": 16.9
       },
-      "base_score": 75.6,
+      "base_score": 76.4,
       "red_flags": [],
       "risk_assessment": {
         "version": "v10",
@@ -647,7 +647,7 @@
       },
       "risk_notes": [],
       "total_penalty": 0,
-      "final_score": 75.6,
+      "final_score": 76.4,
       "tier": "人上人",
       "tier_label": "优质贡献者 · 值得信任"
     }
@@ -754,9 +754,9 @@
     },
     "expected": {
       "sub_scores": {
-        "account_maturity": 10,
+        "account_maturity": 5,
         "original_project_quality": 9.9,
-        "contribution_quality": 26.8,
+        "contribution_quality": 31.8,
         "ecosystem_impact": 19.7,
         "community_influence": 7.2,
         "activity_authenticity": 17
@@ -880,14 +880,14 @@
     },
     "expected": {
       "sub_scores": {
-        "account_maturity": 6,
+        "account_maturity": 2.3,
         "original_project_quality": 9.5,
-        "contribution_quality": 13.8,
+        "contribution_quality": 17.2,
         "ecosystem_impact": 3.4,
         "community_influence": 7.8,
         "activity_authenticity": 13
       },
-      "base_score": 53.5,
+      "base_score": 53.2,
       "red_flags": [],
       "risk_assessment": {
         "version": "v10",
@@ -904,7 +904,7 @@
       },
       "risk_notes": [],
       "total_penalty": 0,
-      "final_score": 53.5,
+      "final_score": 53.2,
       "tier": "NPC",
       "tier_label": "稳步积累 · 继续打磨作品"
     }
@@ -1006,14 +1006,14 @@
     },
     "expected": {
       "sub_scores": {
-        "account_maturity": 6,
+        "account_maturity": 2.3,
         "original_project_quality": 9.5,
-        "contribution_quality": 13.8,
+        "contribution_quality": 17.2,
         "ecosystem_impact": 3.4,
         "community_influence": 7.8,
         "activity_authenticity": 13
       },
-      "base_score": 53.5,
+      "base_score": 53.2,
       "red_flags": [],
       "risk_assessment": {
         "version": "v10",
@@ -1030,7 +1030,7 @@
       },
       "risk_notes": [],
       "total_penalty": 0,
-      "final_score": 53.5,
+      "final_score": 53.2,
       "tier": "NPC",
       "tier_label": "稳步积累 · 继续打磨作品"
     }

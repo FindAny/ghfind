@@ -37,6 +37,8 @@ import {
   highImpactCorePrBonus,
   impactPrestigeSignal,
   lowPrestigeBulkContributionCap,
+  contributionQualityEvidence,
+  contributionTransfer,
   logRatio,
   ownPrCommunityCredit,
   score,
@@ -1772,9 +1774,9 @@ describe("doc-like PR contribution-quality discount", () => {
 
     expect(lowPrestigeBulkContributionCap(bulkSmallRepoHistory)).toBeGreaterThan(20);
     expect(lowPrestigeBulkContributionCap(bulkSmallRepoHistory)).toBeLessThan(24);
-    expect(score(bulkSmallRepoHistory).sub_scores.contribution_quality).toBeLessThan(24);
+    expect(contributionQualityEvidence(bulkSmallRepoHistory)).toBeLessThan(24);
     expect(lowPrestigeBulkContributionCap(sameVolumeHighImpact)).toBe(27);
-    expect(score(sameVolumeHighImpact).sub_scores.contribution_quality).toBeGreaterThan(24);
+    expect(contributionQualityEvidence(sameVolumeHighImpact)).toBeGreaterThan(24);
   });
 
   it("does not cliff a fixture-owner-037 high-impact account into the low-prestige bulk cap", () => {
@@ -1812,7 +1814,7 @@ describe("doc-like PR contribution-quality discount", () => {
 
     expect(impactPrestigeSignal(m)).toBeGreaterThan(logRatio(10_000, 100_000));
     expect(lowPrestigeBulkContributionCap(m)).toBe(27);
-    expect(score(m).sub_scores.contribution_quality).toBeGreaterThan(24);
+    expect(contributionQualityEvidence(m)).toBeGreaterThan(24);
   });
 });
 
@@ -1923,7 +1925,7 @@ describe("scoring contract (single PR pool, weighted originals, unscaled follow 
     };
     const acceptance = 2 * 1.2;
     expect(score(m).sub_scores.contribution_quality).toBeCloseTo(
-      roundHalfEven(logRatio(2, 200) * 16 + acceptance, 1),
+      roundHalfEven(contributionTransfer(logRatio(2, 200) * 16 + acceptance), 1),
       10,
     );
   });

@@ -32,7 +32,8 @@ for(const f of scoreFixtures)it(`content calibration and current score parity: $
   // their own goldens, so this bound puts those dimensions back first.
   const contentCalibratedScore = result.final_score
     - result.sub_scores.contribution_quality + f.calibration_contribution_quality
-    - result.sub_scores.ecosystem_impact + f.calibration_ecosystem_impact;
+    - result.sub_scores.ecosystem_impact + f.calibration_ecosystem_impact
+    - result.sub_scores.account_maturity + f.calibration_account_maturity;
   expect(Math.abs(contentCalibratedScore-f.before_score)).toBeLessThanOrEqual(1.5);
  }
 });

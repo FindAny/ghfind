@@ -82,12 +82,12 @@ describe("GhFind", () => {
     expect([quick.source, legacy.source]).toEqual(["quick", "legacy_v5_v5_v3"]);
   });
 
-  it("scan POSTs username and turnstile token", async () => {
+  it("scan POSTs only the username; the deprecated turnstileToken is ignored", async () => {
     const { fetch, calls } = fakeFetch(() => ({ json: { scoring: { final_score: 42 } } }));
     const gh = new GhFind({ host: "https://ghfind.com", turnstileToken: "tok", fetch });
     await gh.scan("octocat");
     const body = JSON.parse(calls[0].init!.body as string);
-    expect(body).toEqual({ username: "octocat", turnstileToken: "tok" });
+    expect(body).toEqual({ username: "octocat" });
     expect(calls[0].init?.method).toBe("POST");
   });
 
@@ -272,6 +272,7 @@ describe("GhFind", () => {
       "https://ghfind.com/api/badge/torvalds?lang=zh",
     );
     expect(gh.cardUrl("torvalds")).toBe("https://ghfind.com/api/card/torvalds");
-    expect(gh.vsCardUrl("a", "b")).toBe("https://ghfind.com/api/card/vs/a/b");
+    expect("vs" in gh).toBe(false);
+    expect("vsCardUrl" in gh).toBe(false);
   });
 });

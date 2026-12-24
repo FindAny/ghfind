@@ -39,7 +39,7 @@ def test_version(capsys):
     with pytest.raises(SystemExit) as e:
         _cli.main(["--version"])
     assert e.value.code == 0
-    assert "ghfind 0.2.0" in capsys.readouterr().out
+    assert "ghfind 0.3.0" in capsys.readouterr().out
 
 
 def test_badge_markdown(capsys):
@@ -126,3 +126,10 @@ def test_incomplete_byo_key_fails(capsys, monkeypatch):
     code = _cli.main(["roast", "x", "--byo-model", "gpt-4o"])
     assert code == 1
     assert "Incomplete BYO key" in capsys.readouterr().err
+
+
+def test_vs_command_was_removed(capsys):
+    with pytest.raises(SystemExit) as e:
+        _cli.main(["vs", "a", "b"])
+    assert e.value.code == 2
+    assert "invalid choice" in capsys.readouterr().err

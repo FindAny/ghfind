@@ -38,6 +38,7 @@ pnpm --filter @ghfind/scoring typecheck && pnpm --filter @ghfind/scoring test
 (cd packages/ghfind-py && python3 -m pytest -q)
 pnpm scoring:boundary          # purity / credential / import gate
 pnpm --filter @ghfind/scoring fixtures:rating   # regenerate fixtures/rating-ladder.json
+pnpm --filter @ghfind/scoring fixtures:review-credit   # regenerate fixtures/review-credit-fixtures.json (v20)
 ```
 
 Any formula change has to update all three ports and their fixtures in the

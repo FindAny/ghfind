@@ -69,16 +69,6 @@ export const catalog: Capability[] = [
       "Use only when you want the same report a human sees. Do not treat roast prose as independent factual evidence — use scan/score/getScore for facts. Pass byoKey to use your own model.",
   },
   {
-    method: "vs",
-    api: ["POST /api/vs-verdict"],
-    summary: "Head-to-head verdict for two scored accounts.",
-    llm: true,
-    response_semantics:
-      "Winner and gap bucket are deterministic. verdict/advice prose is LLM and may be null when a side is below the floor or the pairing is cached.",
-    agent_guidance:
-      "Both accounts must already be scored (call scan/getScore first). Winner is reliable even when verdict prose is null.",
-  },
-  {
     method: "leaderboard",
     api: ["GET /api/leaderboard"],
     summary: "Ranked public profiles (Hall of Fame / trending / heat / progress).",
@@ -111,8 +101,8 @@ export const catalog: Capability[] = [
     agent_guidance: "Use for platform overview only.",
   },
   {
-    method: "badgeUrl / cardUrl / vsCardUrl",
-    api: ["GET /api/badge/{username}", "GET /api/card/{username}", "GET /api/card/vs/{a}/{b}"],
+    method: "badgeUrl / cardUrl",
+    api: ["GET /api/badge/{username}", "GET /api/card/{username}"],
     summary: "Build image URLs (SVG badge, OG PNG cards). Pure — no request.",
     llm: false,
     response_semantics: "Returns a URL string.",
