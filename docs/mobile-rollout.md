@@ -14,10 +14,9 @@ their existing owners and data. No new domain or database is required.
 - Continue using the existing protected `Production` credentials and account
   `8f19bebe359e4ec1a24c68c5f49c1584`. Do not put personal Cloudflare credentials
   into any repository or bypass the verified release pipeline.
-- Set `Production` variable `PUBLIC_TURNSTILE_SITE_KEY` to the existing site key
-  if it is not available as a plain-text binding on `ghfind-web`. This is a
-  public key; **never** copy `TURNSTILE_SECRET_KEY` or OAuth secrets to mobile.
-  SSR session reads forward the visitor cookie to the existing API binding.
+- Mobile needs no Turnstile site key: the site no longer runs a human check.
+  **Never** copy OAuth secrets to mobile. SSR session reads forward the visitor
+  cookie to the existing API binding.
 - `GHFIND_MOBILE_MODE` in `Production` accepts `off` or `opt-in`, default `off`.
   Set `opt-in` for the first controlled rollout. Phone detection exists in the
   router but is intentionally not an option in the release tooling yet.
@@ -73,7 +72,7 @@ is committed to the public deploy branch or uploaded to a public artifact.
 2. Read Cloudflare's active router/mobile deployment IDs and traffic percentages
    **before any mutation**. Save only those IDs to the 30-day
    `mobile-rollback-<run-id>` artifact; no credentials or bindings are uploaded.
-3. Resolve the public Turnstile key and build mobile. Existing shared backend
+3. Check the mobile Worker target and build mobile. Existing shared backend
    deployment order remains; deploy mobile before adding its service binding.
 4. Publish the router with mobile pages disabled and run existing Web/API smoke.
 5. Set the selected mode and smoke-test `https://ghfind.com`: default Web,

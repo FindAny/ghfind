@@ -34,10 +34,13 @@ go test ./internal/agentcli
 - `GHFIND_HOST` (default `https://ghfind.com`; `GITHUB_ROAST_HOST` still accepted).
   Against a local ghfind (`pnpm dev:local` in the assembled workspace): `GHFIND_HOST=http://127.0.0.1:4390 ./bin/ghfind score <user>`.
 - `GHFIND_API_KEY` / `--api-key` is sent as `Authorization: Bearer …`.
-  Production `POST /api/scan` requires Turnstile for browsers; machine callers need
-  the server's `GITHUB_ROAST_CLI_API_KEY` value (`GITHUB_ROAST_API_KEY` is a
-  backward-compatible alias). Auth is checked **before** the scan cache, so an
-  unauthenticated CLI scan can fail even when the account is cached.
+  `POST /api/scan` needs no human check in browsers or the CLI. Without a key the
+  call is anonymous and rate-limited per IP. With a key (the server's
+  `GITHUB_ROAST_CLI_API_KEY` value; `GITHUB_ROAST_API_KEY` is a
+  backward-compatible alias) the call counts as a machine caller; an invalid key
+  returns 401.
+- `--turnstile-token` / `GHFIND_TURNSTILE_TOKEN` are deprecated no-ops. The CLI
+  still accepts them so existing scripts keep working, but never sends them.
 - `ghfind bot` needs a personal `ghf_` token from
   [Integrations](https://ghfind.com/integrations) created with **Manage the ghfind
   Review bot** selected. Reads require write access to the repository, changes

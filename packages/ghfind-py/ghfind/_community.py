@@ -93,7 +93,11 @@ def compute_own_repo_community_facts(raw, ctx):
                 outside_acceptance=_round4(raw['merged_total'] / decided) if decided else 0,
                 forks=raw['forks'], outside_merged_prs=len(outside),
                 days_since_outside_merge=_round4(max(0, now - last)) if last is not None else None,
-                lead_share=(_round4(min(1, user / top)) if top else 0) if ctx['attributed'] else 1)
+                lead_share=(_round4(min(1, user / top)) if top else 0) if ctx['attributed'] else 1,
+                **({'outside_authors': len({p['author'].lower() for p in kept}),
+                    'reviewed_outside_merged': max(0, raw['reviewed_merged_total']),
+                    'outside_merged_total': max(0, raw['merged_total'])}
+                   if raw.get('reviewed_merged_total') is not None else {}))
 
 
 def own_repo_community(f):
