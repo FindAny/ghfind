@@ -36,12 +36,12 @@ def test_get_score():
     assert rec.calls[0]["method"] == "GET"
 
 
-def test_scan_posts_username_and_turnstile():
+def test_scan_posts_only_username_and_ignores_deprecated_turnstile_token():
     rec = Recorder(lambda *a: (200, json.dumps({"scoring": {"final_score": 42}}), {}))
     gh = GhFind("https://ghfind.com", turnstile_token="tok", transport=rec)
     gh.scan("octocat")
     body = json.loads(rec.calls[0]["body"].decode())
-    assert body == {"username": "octocat", "turnstileToken": "tok"}
+    assert body == {"username": "octocat"}
 
 
 def test_scan_follows_accepted_job_location():
@@ -65,6 +65,80 @@ def test_scan_follows_accepted_job_location():
     ]
 
 
+def test_scan_waits_for_slow_background_job(monkeypatch):
+    import ghfind.client as client_module
+
+    class FakeTime:
+        def __init__(self):
+            self.now = 0.0
+
+        def monotonic(self):
+            return self.now
+
+        def sleep(self, seconds):
+            self.now += seconds
+
+    monkeypatch.setattr(client_module, "time", FakeTime())
+    polls = {"n": 0}
+
+    def handler(method, url, headers, body):
+        if url.endswith("/api/scan"):
+            return (202, json.dumps({"error": "scan_pending"}),
+                    {"location": "/api/scan?username=octocat"})
+        polls["n"] += 1
+        if polls["n"] < 190:
+            return (202, json.dumps({"status": {"state": "running"}}), {})
+        return (200, json.dumps({
+            "metrics": {"username": "octocat"},
+            "scoring": {"final_score": 42},
+        }), {})
+
+    rec = Recorder(handler)
+    gh = GhFind("https://ghfind.com", transport=rec)
+    result = gh.scan("octocat")
+    assert result["scoring"]["final_score"] == 42
+    assert polls["n"] == 190
+
+
+def test_scan_polling_honors_retry_after(monkeypatch):
+    import ghfind.client as client_module
+
+    class FakeTime:
+        def __init__(self):
+            self.now = 0.0
+            self.sleeps = []
+
+        def monotonic(self):
+            return self.now
+
+        def sleep(self, seconds):
+            self.sleeps.append(seconds)
+            self.now += seconds
+
+    fake_time = FakeTime()
+    monkeypatch.setattr(client_module, "time", fake_time)
+    polls = {"n": 0}
+
+    def handler(method, url, headers, body):
+        if url.endswith("/api/scan"):
+            return (202, json.dumps({"error": "scan_pending"}),
+                    {"location": "/api/scan?username=octocat"})
+        polls["n"] += 1
+        if polls["n"] == 1:
+            return (202, json.dumps({"error": "scan_pending"}), {"retry-after": "7"})
+        if polls["n"] == 2:
+            return (202, json.dumps({"error": "scan_pending"}), {"Retry-After": "120"})
+        return (200, json.dumps({
+            "metrics": {"username": "octocat"},
+            "scoring": {"final_score": 42},
+        }), {})
+
+    gh = GhFind("https://ghfind.com", transport=Recorder(handler))
+    result = gh.scan("octocat")
+    assert result["scoring"]["final_score"] == 42
+    assert fake_time.sleeps == [7.0, 30.0]
+
+
 def test_score_returns_scoring_block():
     rec = Recorder(lambda *a: (200, json.dumps({"scoring": {"final_score": 42, "tier": "NPC"}}), {}))
     gh = GhFind(transport=rec)
@@ -76,6 +150,19 @@ def test_api_key_bearer_header():
     gh = GhFind(api_key="secret", transport=rec)
     gh.scan("x")
     assert rec.calls[0]["headers"]["authorization"] == "Bearer secret"
+
+
+def test_path_parameters_encode_slashes():
+    rec = Recorder(lambda *a: (200, "{}", {}))
+    gh = GhFind("https://ghfind.com", github_token="ghp_test", transport=rec)
+
+    gh.get_github_user("../user/emails")
+    gh.get_score("../integrations")
+
+    assert rec.calls[0]["url"] == "https://api.github.com/users/..%2Fuser%2Femails"
+    assert rec.calls[1]["url"] == "https://ghfind.com/api/score/..%2Fintegrations"
+    assert gh.badge_url("a/b", lang="zh") == "https://ghfind.com/api/badge/a%2Fb?lang=zh"
+    assert gh.card_url("a/b") == "https://ghfind.com/api/card/a%2Fb"
 
 
 def test_error_raises_with_code():
@@ -186,4 +273,5 @@ def test_image_url_builders():
     gh = GhFind("https://ghfind.com", transport=lambda *a: (200, "{}", {}))
     assert gh.badge_url("torvalds", lang="zh") == "https://ghfind.com/api/badge/torvalds?lang=zh"
     assert gh.card_url("torvalds") == "https://ghfind.com/api/card/torvalds"
-    assert gh.vs_card_url("a", "b") == "https://ghfind.com/api/card/vs/a/b"
+    assert not hasattr(gh, "vs")
+    assert not hasattr(gh, "vs_card_url")

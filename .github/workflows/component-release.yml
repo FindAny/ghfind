@@ -1,6 +1,6 @@
 name: Component release
 
-# Reusable release workflow for all three repositories. A vX.Y.Z tag on a main
+# Reusable release workflow for all four repositories. A vX.Y.Z tag on a main
 # commit becomes a verified release only if that exact commit has a successful CI
 # run on main; then the rel/vX.Y.Z marker (what composition trusts) is pushed, the
 # GitHub release is published and composition starts in FindAny/ghfind. Event-driven

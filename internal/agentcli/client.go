@@ -22,11 +22,10 @@ type HTTPDoer interface {
 }
 
 type Client struct {
-	Host           string
-	APIKey         string
-	TurnstileToken string
-	GitHubToken    string
-	HTTP           HTTPDoer
+	Host        string
+	APIKey      string
+	GitHubToken string
+	HTTP        HTTPDoer
 }
 
 type APIError struct {
@@ -50,19 +49,15 @@ type RoastResult struct {
 
 func NewClient(opts globalOptions) Client {
 	return Client{
-		Host:           strings.TrimRight(opts.Host, "/"),
-		APIKey:         opts.APIKey,
-		TurnstileToken: opts.TurnstileToken,
-		GitHubToken:    opts.GitHubToken,
-		HTTP:           &http.Client{Timeout: 180 * time.Second},
+		Host:        strings.TrimRight(opts.Host, "/"),
+		APIKey:      opts.APIKey,
+		GitHubToken: opts.GitHubToken,
+		HTTP:        &http.Client{Timeout: 180 * time.Second},
 	}
 }
 
 func (c Client) Scan(ctx context.Context, username string) (map[string]any, error) {
 	body := map[string]any{"username": username}
-	if c.TurnstileToken != "" {
-		body["turnstileToken"] = c.TurnstileToken
-	}
 	var result map[string]any
 	if err := c.postJSON(ctx, "/api/scan", body, &result); err != nil {
 		return nil, err
@@ -78,14 +73,6 @@ func (c Client) SearchUsers(ctx context.Context, q string) (map[string]any, erro
 	query := url.Values{}
 	query.Set("q", q)
 	return c.getJSON(ctx, "/api/search-users", query)
-}
-
-func (c Client) Vs(ctx context.Context, a string, b string) (map[string]any, error) {
-	var result map[string]any
-	if err := c.postJSON(ctx, "/api/vs-verdict", map[string]any{"a": a, "b": b}, &result); err != nil {
-		return nil, err
-	}
-	return result, nil
 }
 
 // GitHubUser checks a login against GitHub's own public API, on the caller's
@@ -266,10 +253,18 @@ func parseRoastHTTPResponse(res *http.Response) (RoastResult, error) {
 			continue
 		}
 		if strings.HasPrefix(line, streamFramePrefix+"E") {
+			raw := strings.TrimPrefix(line, streamFramePrefix+"E")
+			code := "roast_stream_failed"
+			var payload map[string]any
+			if json.Unmarshal([]byte(raw), &payload) == nil {
+				if value, ok := payload["error"].(string); ok && value != "" {
+					code = value
+				}
+			}
 			return RoastResult{}, APIError{
 				Status: res.StatusCode,
-				Code:   "roast_stream_failed",
-				Body:   strings.TrimPrefix(line, streamFramePrefix+"E"),
+				Code:   code,
+				Body:   raw,
 			}
 		}
 		report = append(report, line)

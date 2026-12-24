@@ -28,12 +28,23 @@ git fetch -q --tags --force origin
 public_tag="${PIN_GHFIND:-$(git tag -l 'rel/v*' | sed 's#^rel/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)}"
 server_tag="${PIN_GHFIND_SERVER:-$(latest_remote "$(private_url FindAny/ghfind-server)")}"
 frontend_tag="${PIN_GHFIND_FRONTEND:-$(latest_remote "$(private_url FindAny/ghfind-frontend)")}"
+# Read the chosen public release's contract, allowing rollback to a three-repo release.
+public_sha=""; mobile_enabled=false
+if [ -n "$public_tag" ]; then
+  public_sha="$(git rev-parse "$public_tag^{commit}")"
+  mobile_enabled="$(git show "$public_sha:$config" | jq 'any(.components[]; .name == "ghfind-mobile")')"
+fi
+mobile_tag=""
+if [ "$mobile_enabled" = true ]; then mobile_tag="${PIN_GHFIND_MOBILE:-$(latest_remote "$(private_url FindAny/ghfind-mobile)")}"; fi
 missing=""
 [ -n "$public_tag" ] || missing="$missing ghfind"
 [ -n "$server_tag" ] || missing="$missing ghfind-server"
 [ -n "$frontend_tag" ] || missing="$missing ghfind-frontend"
+[ "$mobile_enabled" != true ] || [ -n "$mobile_tag" ] || missing="$missing ghfind-mobile"
 if [ -n "$missing" ]; then echo "::notice::compose: no verified vX.Y.Z release yet for:$missing; nothing to deploy"; exit 0; fi
 desired="$(jq -cn --arg p "$public_tag" --arg s "$server_tag" --arg f "$frontend_tag" '{"ghfind": $p, "ghfind-server": $s, "ghfind-frontend": $f}')"
+
+if [ "$mobile_enabled" = true ]; then desired="$(jq -c --arg m "$mobile_tag" '. + {"ghfind-mobile": $m}' <<<"$desired")"; fi
 
 parent=""; current="{}"
 if git fetch -q origin "+refs/heads/$branch:refs/remotes/origin/$branch" 2>/dev/null; then
@@ -48,7 +59,9 @@ public_sha="$(git rev-parse "$public_tag^{commit}")"
 git worktree add -q --detach "$work/tree" "$public_sha"
 (
   cd "$work/tree"
-  .github/compose/assemble.sh --ref "ghfind-server=$server_tag" --ref "ghfind-frontend=$frontend_tag"
+  mobile_args=()
+  if [ "$mobile_enabled" = true ]; then mobile_args=(--ref "ghfind-mobile=$mobile_tag"); fi
+  .github/compose/assemble.sh --ref "ghfind-server=$server_tag" --ref "ghfind-frontend=$frontend_tag" "${mobile_args[@]}"
   jq --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg trigger "${COMPOSE_TRIGGER:-manual}" --arg tag "$public_tag" \
     '{format: "ghfind-components-v1", composedAt: $at, trigger: $trigger,
       components: [.components[] | if .name == "ghfind" then .ref = $tag else . end]}' \
@@ -59,6 +72,7 @@ git worktree add -q --detach "$work/tree" "$public_sha"
 )
 tree="$(git -C "$work/tree" write-tree)"
 message="deploy: ghfind $public_tag + ghfind-server $server_tag + ghfind-frontend $frontend_tag"
+[ "$mobile_enabled" != true ] || message="$message + ghfind-mobile $mobile_tag"
 args=(-p "$public_sha"); [ -n "$parent" ] && args=(-p "$parent" "${args[@]}")
 commit="$(GIT_AUTHOR_NAME="ghfind release bot" GIT_AUTHOR_EMAIL="release-bot@ghfind.com" \
   GIT_COMMITTER_NAME="ghfind release bot" GIT_COMMITTER_EMAIL="release-bot@ghfind.com" \

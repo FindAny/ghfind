@@ -1,8 +1,12 @@
 """Offline tests for pure GitHub evidence classification (ghfind._extract)."""
 
+import math
 from datetime import datetime, timezone
 
+import pytest
+
 from ghfind._extract import (
+    compute_closed_pr_breakdown,
     compute_impact_from_contrib_map,
     compute_impact_quality_signals,
     compute_org_repo_attribution,
@@ -10,6 +14,8 @@ from ghfind._extract import (
     is_doc_like_impact_pr,
     original_repo_quality_score,
     parse_github_noreply_login,
+    parse_readme_features,
+    prestige_work_multiplier,
     resolve_first_commit_github_login,
 )
 
@@ -45,6 +51,46 @@ def _pr(**over):
 def test_registry_and_directory_prs_are_doc_like():
     assert is_doc_like_impact_pr(_pr(repo="is-a-dev/register", repo_stars=10600))
     assert is_doc_like_impact_pr(_pr(repo="tuna/blogroll", repo_stars=2200))
+
+
+def test_prestige_work_multiplier_matches_ts_thresholds():
+    assert prestige_work_multiplier(40, 0) == 1.0
+    assert prestige_work_multiplier(0, 12) == 1.0
+    assert prestige_work_multiplier(10, 0) == pytest.approx(math.log10(3.25))
+    assert prestige_work_multiplier(0, 3) == pytest.approx(math.log10(3.25))
+
+
+def test_closed_pr_breakdown_excludes_workflow_landings():
+    def closed(pr_id, actor, owner):
+        return {
+            "id": pr_id,
+            "author": {"login": "alice"},
+            "repository": {"owner": {"login": owner}},
+            "timelineItems": {"nodes": [{"actor": {"login": actor}}]},
+        }
+
+    breakdown = compute_closed_pr_breakdown(
+        [
+            closed("workflow-pr", "merge-bot", "upstream"),
+            closed("rejected-pr", "maintainer", "upstream"),
+        ],
+        2,
+        "alice",
+        {"workflow-pr"},
+    )
+
+    assert breakdown == {
+        "closed_unmerged_pr_count": 1,
+        "maintainer_closed_unmerged_pr_count": 1,
+        "self_closed_external_pr_count": 0,
+        "self_closed_own_repo_pr_count": 0,
+        "unknown_closed_unmerged_pr_count": 0,
+    }
+
+
+def test_impact_quality_signals_exclude_workflow_landings_from_unverified():
+    signals = compute_impact_quality_signals([], 10, "alice", 3)
+    assert signals["unverified_impact_pr_count"] == 7
 
 
 def test_one_off_registry_entries_do_not_count_as_ecosystem_impact():
@@ -196,3 +242,40 @@ def test_impact_cap_requires_representative_repository_coverage():
     assert compute_impact_quality_signals(broad, 100, "alice")["impact_quality_cap"] is None
     concentrated = [docs(f"org/project-{0 if i < 10 else i}") for i in range(12)]
     assert compute_impact_quality_signals(concentrated, 12, "alice")["impact_quality_cap"] is None
+
+
+_INTRO_PREFIX = "文" * 348
+_SECTION_PREFIX = "a" * 218
+_TITLE_PREFIX = "a" * 1491
+_PREFIX_WITH_EMOJI = f"{'文' * 347}🚀"
+
+
+@pytest.mark.parametrize(
+    "name,markdown,expected",
+    [
+        ("an intro", f"# Project\n\n{_INTRO_PREFIX}🚀end", f"Intro: {_INTRO_PREFIX}… Sections:"),
+        (
+            "a section",
+            f"# Project\n\nOverview.\n\n## Usage\n\n{_SECTION_PREFIX}🚀end",
+            f"Usage: {_SECTION_PREFIX}… Signals: usage",
+        ),
+        ("the full summary", f"# {_TITLE_PREFIX}🚀end", f"Title: {_TITLE_PREFIX}…"),
+        (
+            "an intro where the emoji fits before the ellipsis",
+            f"# Project\n\n{_PREFIX_WITH_EMOJI}end",
+            f"Intro: {_PREFIX_WITH_EMOJI}… Sections:",
+        ),
+        (
+            "an intro at the length limit",
+            f"# Project\n\n{_INTRO_PREFIX}🚀",
+            f"Intro: {_INTRO_PREFIX}🚀 Sections:",
+        ),
+    ],
+)
+def test_parse_readme_features_preserves_unicode(name, markdown, expected):
+    features = parse_readme_features(markdown)
+    summary = features["prompt_summary"]
+    assert expected in summary
+    utf16_len = sum(2 if ord(c) > 0xFFFF else 1 for c in summary)
+    assert utf16_len <= 1500
+

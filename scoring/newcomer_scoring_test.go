@@ -27,15 +27,9 @@ func TestV10ScoreHasNoNewcomerMaturityBonus(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := Score(m)
-	agePoints := min(m.AccountAgeYears/6, 1) * 7
-	spanPoints := 3.0
-	if m.ContributionYearsActive == 0 {
-		spanPoints = 0
-	} else if m.ContributionYearsActive == 1 {
-		spanPoints = 1
-	} else if m.ContributionYearsActive == 2 {
-		spanPoints = 2
-	}
+	// v20: 3 x min(age / 7, 1) + 2 x min(active years / 5, 1), max 5.
+	agePoints := min(m.AccountAgeYears/7, 1) * 3
+	spanPoints := min(m.ContributionYearsActive/5, 1) * 2
 	want := roundToEven(agePoints+spanPoints, 1)
 	if got.SubScores.AccountMaturity != want {
 		t.Fatalf("maturity %v, want %v", got.SubScores.AccountMaturity, want)

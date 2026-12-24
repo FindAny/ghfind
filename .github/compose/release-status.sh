@@ -15,7 +15,7 @@ set -euo pipefail
 wait=0
 [ "${1:-}" = --wait ] && { wait=1; shift; }
 repo=${1:-}; tag=${2:-}
-case "$repo" in ghfind|ghfind-server|ghfind-frontend) ;; *) echo "usage: $0 [--wait] ghfind|ghfind-server|ghfind-frontend vX.Y.Z" >&2; exit 64 ;; esac
+case "$repo" in ghfind|ghfind-server|ghfind-frontend|ghfind-mobile) ;; *) echo "usage: $0 [--wait] ghfind|ghfind-server|ghfind-frontend|ghfind-mobile vX.Y.Z" >&2; exit 64 ;; esac
 [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "release-status: tag must look like v1.2.3" >&2; exit 64; }
 hub=FindAny/ghfind
 
@@ -84,13 +84,7 @@ deploy_chain() {
     read -r id state conc url <<<"$run"
     if [ "$state" != completed ]; then line "$name" running "$url"; result=2; continue; fi
     if [ "$conc" != success ]; then line "$name" "$conc" "$url"; [ $result = 2 ] || result=1; continue; fi
-    if [ "$name" = cloudflare ]; then
-      # The Feed plan: site-only when Feed inputs are unchanged, else the Feed cutover.
-      plan=$(ghr gh run view "$id" --repo "$hub" --log | grep -oE '\{"feedRelease":[^}]*\}' | head -1) || plan=""
-      line "$name" success "$url ${plan:+feed plan $plan}"
-    else
-      line "$name" success "$url"
-    fi
+    line "$name" success "$url"
   done
   return $result
 }

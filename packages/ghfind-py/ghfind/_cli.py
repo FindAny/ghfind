@@ -294,26 +294,6 @@ def _cmd_roast(args: argparse.Namespace) -> None:
     _out(_profile_link(host, args.username))
 
 
-def _cmd_vs(args: argparse.Namespace) -> None:
-    host = _resolve_host(args)
-    result = _client(args).vs(args.a, args.b)
-    if _output_mode(args) == "json":
-        _out_json(result)
-        return
-    winner = result.get("winner")
-    if winner:
-        bucket = f' ({result["bucket"]})' if result.get("bucket") else ""
-        _out(f"winner: {winner}{bucket}")
-    else:
-        reason = f' ({result["reason"]})' if result.get("reason") else ""
-        _out(f"result: tie{reason}")
-    verdict = (result.get("verdict") or {})
-    line = verdict.get("en") if args.lang == "en" else verdict.get("zh")
-    if line:
-        _out(line)
-    _out(f"\n→ {host}/vs/{args.a}/{args.b}")
-
-
 def _cmd_exists(args: argparse.Namespace) -> None:
     user = _client(args).get_github_user(args.username, token=_github_token(args))
     if _output_mode(args) == "json":
@@ -451,7 +431,7 @@ def _cmd_bot(args: argparse.Namespace) -> None:
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="ghfind",
-        description="Score any GitHub account 0-100 (deterministic, no LLM) + roasts, battles, leaderboards.",
+        description="Score any GitHub account 0-100 (deterministic, no LLM) + roasts, leaderboards.",
     )
     parser.add_argument("--version", action="version", version=f"ghfind {__version__}")
 
@@ -491,11 +471,6 @@ def _build_parser() -> argparse.ArgumentParser:
     p.add_argument("--byo-base-url")
     p.add_argument("--byo-api-key")
     p.add_argument("--byo-model")
-
-    p = add("vs", _cmd_vs, help="Head-to-head verdict (winner deterministic).")
-    p.add_argument("a")
-    p.add_argument("b")
-    p.add_argument("--lang", choices=["zh", "en"], default="zh")
 
     p = add("exists", _cmd_exists, help="Check a GitHub login exists (client-side; never touches ghfind).")
     p.add_argument("username")
