@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 import os
 import time
 import urllib.error
@@ -58,6 +59,18 @@ def _urllib_transport(method: str, url: str, headers: Dict[str, str],
         text = e.read().decode("utf-8", "replace") if e.fp else ""
         resp_headers = {k.lower(): v for k, v in (e.headers or {}).items()}
         return e.code, text, resp_headers
+
+
+def _scan_delay(headers: Dict[str, str], fallback: float) -> float:
+    retry_after = headers.get("retry-after") or headers.get("Retry-After")
+    if retry_after:
+        try:
+            seconds = float(retry_after)
+        except ValueError:
+            return fallback
+        if math.isfinite(seconds) and seconds > 0:
+            return min(seconds, 30.0)
+    return fallback
 
 
 def _decode_meta(value: Optional[str]) -> Optional[dict]:
@@ -127,10 +140,17 @@ class GhFind:
     def _absolute_url(self, location: str) -> str:
         return urllib.parse.urljoin(self.host + "/", location)
 
-    def _poll_scan_job(self, location: str) -> ScanResult:
+    def _poll_scan_job(self, location: str, headers: Dict[str, str]) -> ScanResult:
         deadline = time.monotonic() + _SCAN_JOB_TIMEOUT_SECONDS
         last: object = None
+        delay = _scan_delay(headers, 0.0)
         while True:
+            remaining = deadline - time.monotonic()
+            if delay and remaining > 0:
+                time.sleep(min(delay, remaining))
+            if time.monotonic() >= deadline:
+                raise GhFindError("Scan job timed out", status=202,
+                                  code="scan_timeout", body=last)
             status, text, headers = self._transport("GET", self._absolute_url(location), {}, None)
             if not 200 <= status < 300:
                 self._raise(status, text)
@@ -145,19 +165,7 @@ class GhFind:
             if isinstance(job, dict) and job.get("state") == "failed":
                 raise GhFindError("Scan job failed", status=status,
                                   code=job.get("error") or "scan_failed", body=payload)
-            if time.monotonic() >= deadline:
-                raise GhFindError("Scan job timed out", status=202,
-                                  code="scan_timeout", body=last)
-            delay = _SCAN_JOB_POLL_SECONDS
-            retry_after = headers.get("retry-after") or headers.get("Retry-After")
-            if retry_after:
-                try:
-                    seconds = float(retry_after)
-                except ValueError:
-                    seconds = 0.0
-                if seconds > 0:
-                    delay = min(seconds, 30.0)
-            time.sleep(delay)
+            delay = _scan_delay(headers, _SCAN_JOB_POLL_SECONDS)
 
     # ---- GitHub existence check (client-side; does NOT touch ghfind) ----------
 
@@ -216,7 +224,7 @@ class GhFind:
             if not location:
                 raise GhFindError("Scan job accepted without a status Location",
                                   status=202, code="scan_status_missing")
-            return self._poll_scan_job(location)
+            return self._poll_scan_job(location, headers)
         return json.loads(text)  # type: ignore[return-value]
 
     def score(self, username: str, *, verify_exists: bool = False,
