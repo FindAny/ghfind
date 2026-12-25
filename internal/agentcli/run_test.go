@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -91,6 +92,41 @@ func TestRoastCommandCallsScanThenRoast(t *testing.T) {
 	}
 	if payload["report"] != "## Demo\nReport" || payload["final_score"] != float64(71) {
 		t.Fatalf("unexpected roast payload: %#v", payload)
+	}
+}
+
+func TestDeprecatedTurnstileTokenIsAcceptedButNotSent(t *testing.T) {
+	t.Setenv("GHFIND_TURNSTILE_TOKEN", "from-env")
+	var bodies []map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/scan" {
+			t.Fatalf("unexpected path %s", r.URL.Path)
+		}
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		bodies = append(bodies, body)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"metrics":{"username":"DemoDev"},"scoring":{"final_score":68}}`))
+	}))
+	defer server.Close()
+
+	for _, args := range [][]string{
+		{"scan", "DemoDev", "--host", server.URL, "-o", "json"},
+		{"scan", "DemoDev", "--turnstile-token", "from-flag", "--host", server.URL, "-o", "json"},
+	} {
+		if code := Execute(args, &bytes.Buffer{}, &bytes.Buffer{}); code != 0 {
+			t.Fatalf("Execute(%v) returned %d", args, code)
+		}
+	}
+	if len(bodies) != 2 {
+		t.Fatalf("expected 2 scan calls, got %d", len(bodies))
+	}
+	for _, body := range bodies {
+		if _, ok := body["turnstileToken"]; ok || body["username"] != "DemoDev" {
+			t.Fatalf("unexpected request body: %#v", body)
+		}
 	}
 }
 
@@ -335,22 +371,23 @@ func TestScoreCommandCallsPublicScoreAPI(t *testing.T) {
 	}
 }
 
-func TestVsCommandPostsToVerdict(t *testing.T) {
-	var path, method string
+func TestVsCommandIsRetired(t *testing.T) {
+	called := false
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		path, method = r.URL.Path, r.Method
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"winner":"a","bucket":"blowout","verdict":{"zh":"甲胜","en":"A wins"}}`))
+		called = true
 	}))
 	defer server.Close()
 
-	var stdout bytes.Buffer
-	code := Execute([]string{"vs", "a", "b", "--host", server.URL, "-o", "json"}, &stdout, &bytes.Buffer{})
-	if code != 0 {
-		t.Fatalf("Execute returned %d", code)
+	var stderr bytes.Buffer
+	code := Execute([]string{"vs", "a", "b", "--host", server.URL, "-o", "json"}, &bytes.Buffer{}, &stderr)
+	if code == 0 {
+		t.Fatalf("expected vs to fail as an unknown command")
 	}
-	if path != "/api/vs-verdict" || method != "POST" {
-		t.Fatalf("expected POST /api/vs-verdict, got %s %q", method, path)
+	if called {
+		t.Fatalf("vs must not call the API")
+	}
+	if !strings.Contains(stderr.String(), "unknown command: vs") {
+		t.Fatalf("unexpected stderr: %q", stderr.String())
 	}
 }
 

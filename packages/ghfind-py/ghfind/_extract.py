@@ -86,6 +86,63 @@ def _repo_display_name(repo: Dict[str, Any]) -> str:
     return repo.get("name_with_owner") or repo["name"]
 
 
+def review_repos_from_top_repos(repos: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """v20 review evidence: attributed repos with a positive co-creator `reviewed_prs`."""
+    out: List[Dict[str, Any]] = []
+    for repo in repos:
+        facts = repo.get("co_creator_facts")
+        if not repo.get("attributed_original") or not facts:
+            continue
+        reviewed = facts.get("reviewed_prs")
+        if isinstance(reviewed, bool) or not isinstance(reviewed, (int, float)) or not math.isfinite(reviewed) or reviewed <= 0:
+            continue
+        merged = max(0, facts.get("user_merged_prs") or 0)
+        commits = max(0, facts.get("user_commits") or 0)
+        out.append({
+            "repo": _repo_display_name(repo),
+            "stars": max(0, repo.get("stars") or 0),
+            "reviewed_prs": reviewed,
+            "landed": merged + commits / 4,
+            **({"content_share": repo["content_skill_share"]}
+               if isinstance(repo.get("content_skill_share"), (int, float)) and not isinstance(repo.get("content_skill_share"), bool) else {}),
+        })
+    return out
+
+
+def own_review_repo(repo: str, stars: float, landed: float, facts: Dict[str, Any],
+                    content_share: Optional[float] = None) -> Optional[Dict[str, Any]]:
+    """v20 own-repo review evidence from v9 community facts; None when the count is absent (v8)."""
+    reviewed = facts.get("reviewed_outside_merged")
+    if isinstance(reviewed, bool) or not isinstance(reviewed, (int, float)) or not math.isfinite(reviewed) or reviewed <= 0:
+        return None
+    out: Dict[str, Any] = {"repo": repo, "stars": max(0, stars), "reviewed_prs": reviewed, "landed": max(0, landed),
+                           "own": True, "outside_authors": max(0, facts.get("outside_authors") or 0)}
+    if facts.get("outside_merged_total") is not None:
+        out["merged_external"] = facts["outside_merged_total"]
+    if isinstance(content_share, (int, float)) and not isinstance(content_share, bool):
+        out["content_share"] = content_share
+    return out
+
+
+def own_review_repos_from_contrib_repos(repos: List[Dict[str, Any]], login: str,
+                                        star_inflation_suspect: bool) -> List[Dict[str, Any]]:
+    """Mirror of ownReviewReposFromContribRepos: measured own repos, merge commits excluded."""
+    if star_inflation_suspect:
+        return []
+    out: List[Dict[str, Any]] = []
+    for r in repos:
+        if r.get("is_fork") or not r.get("community_facts"):
+            continue
+        if not (r.get("attributed_original") is True or r["owner_login"].lower() == login.lower()):
+            continue
+        authored = max(0, r["commits"] - max(0, r.get("merge_commits") or 0))
+        review = own_review_repo(r["repo"], r["stars"], max(0, r["prs"]) + authored / 4, r["community_facts"],
+                                 content_share=r.get("content_skill_share"))
+        if review:
+            out.append(review)
+    return out
+
+
 def _is_likely_placeholder_project(repo: Dict[str, Any], login_lower: str) -> bool:
     name = repo["name"].lower()
     if not repo.get("attributed_original") and name == login_lower:
@@ -265,7 +322,20 @@ def _text_matches(text: str, words: List[str]) -> bool:
 
 def _clamp_text(text: str, limit: int) -> str:
     clean = re.sub(r"\s+", " ", text).strip()
-    return (clean[: limit - 1] + "…") if len(clean) > limit else clean
+    total_units = sum(2 if ord(c) > 0xFFFF else 1 for c in clean)
+    if total_units <= limit:
+        return clean
+
+    target = limit - 1
+    current_units = 0
+    retained_chars = []
+    for c in clean:
+        c_units = 2 if ord(c) > 0xFFFF else 1
+        if current_units + c_units > target:
+            break
+        retained_chars.append(c)
+        current_units += c_units
+    return "".join(retained_chars) + "…"
 
 
 def parse_readme_features(markdown: str) -> Dict[str, Any]:

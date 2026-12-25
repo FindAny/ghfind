@@ -113,7 +113,7 @@ def test_cli_local_flag_explains_removal(capsys):
 
 
 def test_version_is_verify_only_release():
-    assert ghfind.__version__ == "0.2.0"
+    assert ghfind.__version__ == "0.3.0"
 
 
 def test_git_git_single_default_branch_commit_counts_as_ecosystem_impact():

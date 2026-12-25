@@ -1,7 +1,7 @@
 name: Scoring
 
 # Required pull-request checks for FindAny/ghfind: the public scoring module,
-# SDKs and workflow lint. They need no secrets, so they are safe for forks. The
+# SDKs, Go CLI and workflow lint. They need no secrets, so they are safe for forks. The
 # full application suite (ci.yml) runs after merge and on every deploy commit.
 
 on:
@@ -65,6 +65,12 @@ jobs:
         run: |
           python3 -m pip install --quiet pytest
           python3 -m pytest -q
+
+      - name: Go CLI — vet, tests and build
+        run: |
+          go vet ./internal/agentcli
+          go test ./internal/agentcli
+          go build -o "$RUNNER_TEMP/ghfind" ./cmd/ghfind
 
       - name: Rating fixture is generated from the TypeScript reference
         working-directory: scoring

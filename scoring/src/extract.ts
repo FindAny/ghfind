@@ -11,7 +11,7 @@ import { prPresentationShare } from "./presentation-concentration";
 import { RECENT_MAINTENANCE_DAYS, coCreatorShare, projectShare } from "./co-creator";
 import type { CoCreatorFacts } from "./co-creator";
 import { logRatio, starEngagementMultiplier } from "./score";
-import type { ImpactRepo, ReadmeFeatures, RecentPr, TopRepo } from "./types";
+import type { ImpactRepo, ReadmeFeatures, RecentPr, ReviewRepo, TopRepo } from "./types";
 
 const README_PROMPT_SUMMARY_LIMIT = 1500;
 
@@ -49,6 +49,90 @@ function meaningfulText(value: string | null | undefined): string {
 
 export function repoDisplayName(repo: TopRepo): string {
   return repo.name_with_owner ?? repo.name;
+}
+
+/**
+ * v20 review evidence from attributed top repos. Reuses the `reviewed_prs`
+ * count the co-creator probe already fetched (no extra API calls). Only
+ * attributed repositories qualify: attribution already required substantive
+ * authored code there. Repos without a review count are omitted (unknown).
+ */
+export function reviewReposFromTopRepos(repos: TopRepo[]): ReviewRepo[] {
+  const out: ReviewRepo[] = [];
+  for (const repo of repos) {
+    const facts = repo.co_creator_facts;
+    if (!repo.attributed_original || !facts) continue;
+    const reviewed = facts.reviewed_prs;
+    if (typeof reviewed !== "number" || !Number.isFinite(reviewed) || reviewed <= 0) continue;
+    const merged = Math.max(0, facts.user_merged_prs ?? 0);
+    const commits = Math.max(0, facts.user_commits ?? 0);
+    out.push({
+      repo: repoDisplayName(repo),
+      stars: Math.max(0, repo.stars ?? 0),
+      reviewed_prs: reviewed,
+      landed: merged + commits / 4,
+      ...(typeof repo.content_skill_share === "number" ? { content_share: repo.content_skill_share } : {}),
+    });
+  }
+  return out;
+}
+
+/**
+ * v20 own-repo review evidence from v9 own-repo community facts. Counts only the
+ * owner's reviews of other people's merged PRs (bot apps excluded in the query);
+ * scoring then requires outside adoption (`outside_authors`), prestige, the
+ * landed-work cap and the content discount. v8 facts lack the count: null.
+ */
+export function ownReviewRepo(input: {
+  repo: string;
+  stars: number;
+  /** The owner's own landed work there: merged PRs + commits / 4. */
+  landed: number;
+  content_share?: number;
+  facts: OwnRepoCommunityFacts;
+}): ReviewRepo | null {
+  const reviewed = input.facts.reviewed_outside_merged;
+  if (typeof reviewed !== "number" || !Number.isFinite(reviewed) || reviewed <= 0) return null;
+  return {
+    repo: input.repo,
+    stars: Math.max(0, input.stars),
+    reviewed_prs: reviewed,
+    landed: Math.max(0, input.landed),
+    own: true,
+    outside_authors: Math.max(0, input.facts.outside_authors ?? 0),
+    ...(input.facts.outside_merged_total !== undefined ? { merged_external: input.facts.outside_merged_total } : {}),
+    ...(typeof input.content_share === "number" ? { content_share: input.content_share } : {}),
+  };
+}
+
+/**
+ * v20 own-repo review evidence for every measured own repo (own-account repos
+ * and attributed originals, not forks). Landed work excludes merge commits:
+ * merging other people's PRs is bookkeeping, not authored work. Star-inflation
+ * suspects get none, as with own-repo community credit.
+ */
+export function ownReviewReposFromContribRepos(
+  repos: ContribRepoAgg[],
+  login: string,
+  starInflationSuspect: boolean,
+): ReviewRepo[] {
+  if (starInflationSuspect) return [];
+  const loginLower = login.toLowerCase();
+  const out: ReviewRepo[] = [];
+  for (const r of repos) {
+    if (r.is_fork || !r.community_facts) continue;
+    if (!(r.attributed_original === true || r.owner_login.toLowerCase() === loginLower)) continue;
+    const authored = Math.max(0, r.commits - Math.max(0, r.merge_commits ?? 0));
+    const review = ownReviewRepo({
+      repo: r.repo,
+      stars: r.stars,
+      landed: Math.max(0, r.prs) + authored / 4,
+      ...(typeof r.content_skill_share === "number" ? { content_share: r.content_skill_share } : {}),
+      facts: r.community_facts,
+    });
+    if (review) out.push(review);
+  }
+  return out;
 }
 
 function isLikelyPlaceholderProject(repo: TopRepo, loginLower: string): boolean {
@@ -1185,6 +1269,9 @@ export interface OwnRepoCommunityRaw {
   contributors: CommunityContributor[];
   merged: CommunityPrSample[];
   issues: CommunityIssueSample[];
+  /** v9 collection: other people's merged PRs (bot apps excluded) the owner
+   * reviewed, from an alias in the existing counts query. Absent on v8. */
+  reviewed_merged_total?: number;
 }
 
 export interface OwnRepoCommunityContext {
@@ -1215,6 +1302,12 @@ export interface OwnRepoCommunityFacts {
   /** 1 for repos on the user's account; for attributed org originals, the
    * user's commits relative to the repo's top contributor. */
   lead_share: number;
+  /** v9 only (present when the raw review count was collected): distinct
+   * established, non-bot, non-insider authors of substantive merged PRs in the
+   * sample; the owner's reviews of others' merged PRs; others' merged PRs. */
+  outside_authors?: number;
+  reviewed_outside_merged?: number;
+  outside_merged_total?: number;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -1402,6 +1495,13 @@ export function computeOwnRepoCommunityFacts(
         ? round4(Math.min(1, userCommits / topCommits))
         : 0
       : 1,
+    ...(raw.reviewed_merged_total !== undefined
+      ? {
+          outside_authors: new Set(kept.map((pr) => pr.author!.toLowerCase())).size,
+          reviewed_outside_merged: Math.max(0, raw.reviewed_merged_total),
+          outside_merged_total: Math.max(0, raw.merged_total),
+        }
+      : {}),
   };
 }
 

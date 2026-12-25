@@ -79,7 +79,7 @@ describe("byoKey", () => {
 describe("offline commands", () => {
   it("prints the version", async () => {
     const out = await captureStdout(() => run(["version"]));
-    expect(out.trim()).toBe("ghfind 0.2.0");
+    expect(out.trim()).toBe("ghfind 0.3.0");
   });
 
   it("badge --markdown emits a README-ready snippet linking to the profile", async () => {
@@ -119,6 +119,16 @@ describe("offline commands", () => {
     expect(exit).toHaveBeenCalledWith(1);
   });
 
+  it("vs is no longer a command", async () => {
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const exit = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+      throw new Error(`exit ${code}`);
+    }) as never);
+    await expect(run(["vs", "a", "b"])).rejects.toThrow("exit 1");
+    expect(String(stderr.mock.calls[0][0])).toContain("Unknown command: vs");
+    expect(exit).toHaveBeenCalledWith(1);
+  });
+
   it("verify recomputes a saved scan and exits 3 on mismatch", async () => {
     const { mkdtempSync, writeFileSync } = await import("node:fs");
     const { tmpdir } = await import("node:os");
@@ -152,7 +162,7 @@ describe("offline commands", () => {
       vi.fn(async () => ({
         ok: true,
         status: 200,
-        json: async () => ({ tag_name: "v0.3.0", html_url: "https://example.test/v0.3.0" }),
+        json: async () => ({ tag_name: "v0.4.0", html_url: "https://example.test/v0.4.0" }),
       })),
     );
 
@@ -161,7 +171,7 @@ describe("offline commands", () => {
 
     expect(payload.name).toBe("ghfind");
     expect(payload.update_available).toBe(true);
-    expect(payload.latest_version).toBe("v0.3.0");
+    expect(payload.latest_version).toBe("v0.4.0");
   });
 
   it("update npm dry-run reports scoped package command", async () => {
@@ -171,5 +181,21 @@ describe("offline commands", () => {
     expect(payload.method).toBe("npm");
     expect(payload.status).toBe("dry_run");
     expect(payload.command).toEqual(["npm", "install", "-g", "@hikariming/ghfind@latest"]);
+  });
+
+  it("refuses to replace the npm JavaScript entrypoint with a binary", async () => {
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const exit = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+      throw new Error(`exit ${code}`);
+    }) as never);
+    const original = process.argv[1];
+    process.argv[1] = "/tmp/ghfind-cli.js";
+    try {
+      await expect(run(["update", "install", "--method", "binary", "--dry-run"])).rejects.toThrow("exit 1");
+      expect(String(stderr.mock.calls[0][0])).toContain("npm JavaScript entrypoint");
+      expect(exit).toHaveBeenCalledWith(1);
+    } finally {
+      process.argv[1] = original;
+    }
   });
 });

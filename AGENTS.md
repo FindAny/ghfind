@@ -8,7 +8,7 @@
 
 | 要做的事 | 先读 |
 | --- | --- |
-| 了解三仓库、组装、发布 → 组合 → 部署、凭据与安全模型 | [`docs/architecture.md`](docs/architecture.md) |
+| 了解四仓库、组装、发布 → 组合 → 部署、凭据与安全模型 | [`docs/architecture.md`](docs/architecture.md) |
 | 发版、组合 / 固定版本、回滚、Feed 切换、故障恢复、App 密钥轮换、本地组装 | [`docs/runbook.md`](docs/runbook.md)（man page 格式，操作以此为准） |
 | 给客户 / 合作方介绍部署方式（中文） | [`docs/deployment.zh.md`](docs/deployment.zh.md) |
 | 跟踪发布到上线、检查线上、只读查询生产 D1 | `.github/compose/release-status.sh`、`probe.sh`、`d1-read.sh`（用法见 runbook SYNOPSIS；等待发布用 `release-status.sh --wait`） |

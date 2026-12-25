@@ -21,7 +21,7 @@ func TestClientScanCallsWebsiteAPI(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			t.Fatal(err)
 		}
-		if body["username"] != "DemoDev" || body["turnstileToken"] != "turnstile" {
+		if body["username"] != "DemoDev" || len(body) != 1 {
 			t.Fatalf("unexpected request body: %#v", body)
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -29,7 +29,7 @@ func TestClientScanCallsWebsiteAPI(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := Client{Host: server.URL, APIKey: "secret", TurnstileToken: "turnstile", HTTP: server.Client()}
+	client := Client{Host: server.URL, APIKey: "secret", HTTP: server.Client()}
 	scan, err := client.Scan(context.Background(), "DemoDev")
 	if err != nil {
 		t.Fatal(err)
@@ -66,6 +66,23 @@ func TestClientRoastParsesMetaFrames(t *testing.T) {
 	}
 	if result.Meta["tier"] != "人上人" {
 		t.Fatalf("unexpected meta: %#v", result.Meta)
+	}
+}
+
+func TestClientRoastErrorFramePreservesServerCode(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/roast" {
+			t.Fatalf("unexpected path %s", r.URL.Path)
+		}
+		_, _ = w.Write([]byte("\x1fE{\"error\":\"llm_quota\"}\n"))
+	}))
+	defer server.Close()
+
+	client := Client{Host: server.URL, HTTP: server.Client()}
+	_, err := client.Roast(context.Background(), map[string]any{"metrics": map[string]any{"username": "DemoDev"}}, "zh", nil)
+	apiErr, ok := err.(APIError)
+	if !ok || apiErr.Code != "llm_quota" {
+		t.Fatalf("expected APIError code llm_quota, got %#v (type %T)", err, err)
 	}
 }
 
