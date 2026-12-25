@@ -122,7 +122,7 @@ def test_scan_polling_honors_retry_after(monkeypatch):
     def handler(method, url, headers, body):
         if url.endswith("/api/scan"):
             return (202, json.dumps({"error": "scan_pending"}),
-                    {"location": "/api/scan?username=octocat"})
+                    {"location": "/api/scan?username=octocat", "Retry-After": "3"})
         polls["n"] += 1
         if polls["n"] == 1:
             return (202, json.dumps({"error": "scan_pending"}), {"retry-after": "7"})
@@ -136,7 +136,34 @@ def test_scan_polling_honors_retry_after(monkeypatch):
     gh = GhFind("https://ghfind.com", transport=Recorder(handler))
     result = gh.scan("octocat")
     assert result["scoring"]["final_score"] == 42
-    assert fake_time.sleeps == [7.0, 30.0]
+    assert fake_time.sleeps == [3.0, 7.0, 30.0]
+
+
+def test_scan_does_not_poll_at_or_after_deadline(monkeypatch):
+    import ghfind.client as client_module
+
+    class Clock:
+        now = 0.0
+
+        def monotonic(self):
+            return self.now
+
+        def sleep(self, seconds):
+            self.now += seconds
+
+    clock = Clock()
+    monkeypatch.setattr(client_module, "time", clock)
+    monkeypatch.setattr(client_module, "_SCAN_JOB_TIMEOUT_SECONDS", 5)
+    rec = Recorder(lambda *args: (
+        202, '{"error": "scan_pending"}',
+        {"location": "/api/scan?username=octocat", "retry-after": "3"},
+    ))
+    with pytest.raises(GhFindError) as exc:
+        GhFind(transport=rec).scan("octocat")
+    assert exc.value.code == "scan_timeout"
+    assert exc.value.body == {"error": "scan_pending"}
+    assert clock.now == 5
+    assert [call["method"] for call in rec.calls] == ["POST", "GET"]
 
 
 def test_score_returns_scoring_block():

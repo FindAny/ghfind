@@ -37,6 +37,11 @@ export type FetchLike = (
   headers: { get(name: string): string | null };
 }>;
 
+function scanDelay(headers: Awaited<ReturnType<FetchLike>>["headers"], fallback: number): number {
+  const seconds = Number(headers.get("retry-after") ?? headers.get("Retry-After"));
+  return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, 30) * 1000 : fallback;
+}
+
 export interface GhFindOptions {
   /** Base URL of the ghfind deployment. Defaults to `GHFIND_HOST`, then the
    * legacy `GITHUB_ROAST_HOST` env var, then `https://ghfind.com`. */
@@ -170,7 +175,7 @@ export class GhFind {
     return new URL(pathOrURL, `${this.host}/`).toString();
   }
 
-  private async pollScanJob(location: string): Promise<ScanResult> {
+  private async pollScanJob(location: string, initialDelay: number): Promise<ScanResult> {
     const deadline = Date.now() + SCAN_JOB_TIMEOUT_MS;
     type ScanJobPayload = {
       error?: string;
@@ -181,7 +186,11 @@ export class GhFind {
     };
     let last: ScanJobPayload | null = null;
     let interval = SCAN_JOB_POLL_MS;
+    let delay = initialDelay;
     for (;;) {
+      const remaining = deadline - Date.now();
+      if (delay > 0 && remaining > 0) await sleep(Math.min(delay, remaining));
+      if (Date.now() >= deadline) break;
       const res = await this.fetchImpl(this.absoluteURL(location), { method: "GET" });
       const payload = (await res.json()) as ScanJobPayload;
       last = payload;
@@ -194,10 +203,8 @@ export class GhFind {
             : null;
       if (res.status === 200 && done) return done;
       if (res.status === 202) {
-        const retryAfter = Number(res.headers.get("retry-after") ?? res.headers.get("Retry-After"));
-        if (Number.isFinite(retryAfter) && retryAfter > 0) interval = Math.min(retryAfter, 30) * 1000;
-        if (Date.now() >= deadline) break;
-        await sleep(interval);
+        interval = scanDelay(res.headers, interval);
+        delay = interval;
         continue;
       }
       if (!res.ok) {
@@ -214,8 +221,7 @@ export class GhFind {
           body: payload,
         });
       }
-      if (Date.now() >= deadline) break;
-      await sleep(interval);
+      delay = interval;
     }
     throw new GhFindError("Scan job timed out", {
       status: 202,
@@ -301,7 +307,7 @@ export class GhFind {
           code: "scan_status_missing",
         });
       }
-      return this.pollScanJob(location);
+      return this.pollScanJob(location, scanDelay(res.headers, 0));
     }
     return (await res.json()) as ScanResult;
   }

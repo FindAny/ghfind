@@ -118,6 +118,29 @@ describe("GhFind", () => {
     ]);
   });
 
+  it("waits for the initial Retry-After and stops before another poll crosses the deadline", async () => {
+    vi.useFakeTimers();
+    try {
+      const { fetch, calls } = fakeFetch(() => ({
+        status: 202,
+        json: { error: "scan_pending" },
+        headers: { location: "/api/scan?username=octocat", "retry-after": "29" },
+      }));
+      const pending = new GhFind({ fetch }).scan("octocat");
+      const timeout = expect(pending).rejects.toMatchObject({ code: "scan_timeout" });
+      await vi.advanceTimersByTimeAsync(28_999);
+      expect(calls).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(calls).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(331_000);
+      await timeout;
+      // One POST and twelve GETs, the last at 348 seconds.
+      expect(calls).toHaveLength(13);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps polling a 202 scan past the interactive deadline", async () => {
     vi.useFakeTimers();
     try {
