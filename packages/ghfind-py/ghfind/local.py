@@ -25,7 +25,15 @@ from ._score import score
 
 __all__ = ["score_metrics", "verify_scan"]
 
-_COMPARED_FIELDS = ("final_score", "base_score", "total_penalty", "tier")
+_COMPARED_FIELDS = (
+    "final_score",
+    "base_score",
+    "total_penalty",
+    "tier",
+    "red_flags",
+    "risk_assessment",
+    "risk_notes",
+)
 _NUMERIC_TOLERANCE = 1e-9
 
 
@@ -38,6 +46,20 @@ def _same(a: Any, b: Any) -> bool:
     numeric = (int, float)
     if isinstance(a, numeric) and isinstance(b, numeric) and not isinstance(a, bool) and not isinstance(b, bool):
         return math.isclose(a, b, rel_tol=0, abs_tol=_NUMERIC_TOLERANCE)
+    if isinstance(a, list) or isinstance(b, list):
+        return (
+            isinstance(a, list)
+            and isinstance(b, list)
+            and len(a) == len(b)
+            and all(_same(x, y) for x, y in zip(a, b))
+        )
+    if isinstance(a, dict) or isinstance(b, dict):
+        return (
+            isinstance(a, dict)
+            and isinstance(b, dict)
+            and a.keys() == b.keys()
+            and all(_same(a[key], b[key]) for key in a)
+        )
     return a == b
 
 
