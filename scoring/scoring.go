@@ -656,7 +656,7 @@ func repoConcentration(repos []ImpactRepo) float64 {
 		}
 	} else {
 		share := 1 / float64(len(repos))
-		hhi = share * float64(len(repos))
+		hhi = share * share * float64(len(repos))
 	}
 	if len(repos) <= 1 {
 		return 1
