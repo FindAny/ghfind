@@ -1086,7 +1086,7 @@ export const PRESTIGE_MERGED_PR_FULL_AT = 12;
 // land on the upstream default branch (or gh-pages). For canonical projects
 // whose official patch flow never marks the corresponding GitHub PR as MERGED,
 // that single default-branch contribution is sufficient landing evidence.
-const SINGLE_DEFAULT_BRANCH_COMMIT_IMPACT_REPOS = new Set(["git/git"]);
+const SINGLE_DEFAULT_BRANCH_COMMIT_IMPACT_REPOS = new Set(["git/git", "ffmpeg/ffmpeg"]);
 
 function defaultBranchCommitMin(nameWithOwner: string): number {
   return SINGLE_DEFAULT_BRANCH_COMMIT_IMPACT_REPOS.has(nameWithOwner.trim().toLowerCase())

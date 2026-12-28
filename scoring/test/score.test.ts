@@ -1269,6 +1269,46 @@ describe("computeImpactFromContribMap (all-time PR + commit impact)", () => {
     expect(m.impact_pr_count).toBe(0);
   });
 
+  it("credits one FFmpeg/FFmpeg default-branch commit while enforcing standard gates", () => {
+    const m = computeImpactFromContribMap(
+      [
+        agg({
+          repo: "FFmpeg/FFmpeg",
+          owner_login: "FFmpeg",
+          stars: 70854,
+          commits: 1,
+          prs: 0,
+        }),
+        agg({
+          repo: "foundation/drive-by",
+          owner_login: "foundation",
+          stars: 70854,
+          commits: 1,
+          prs: 0,
+        }),
+      ],
+      me,
+    );
+    expect(m.impact_repos).toEqual([
+      { repo: "FFmpeg/FFmpeg", stars: 70854, commits: 1, prs: 0 },
+    ]);
+    expect(m.impact_repo_count).toBe(1);
+    expect(m.impact_commit_count).toBe(1);
+    expect(m.impact_pr_count).toBe(0);
+
+    const rejected = computeImpactFromContribMap(
+      [
+        agg({ repo: "FFmpeg/FFmpeg", owner_login: "FFmpeg", stars: 70854, commits: 0, prs: 0 }),
+        agg({ repo: "FFmpeg/FFmpeg", owner_login: "FFmpeg", stars: 70854, commits: 1, prs: 0, is_fork: true }),
+        agg({ repo: "FFmpeg/FFmpeg", owner_login: "FFmpeg", stars: 70854, commits: 1, prs: 0, is_private: true }),
+        agg({ repo: "FFmpeg/FFmpeg", owner_login: "FFmpeg", stars: 199, commits: 1, prs: 0 }),
+      ],
+      me,
+    );
+    expect(rejected.impact_repos).toEqual([]);
+    expect(rejected.impact_repo_count).toBe(0);
+  });
+
   it("excludes forks and private repos", () => {
     const m = computeImpactFromContribMap(
       [
