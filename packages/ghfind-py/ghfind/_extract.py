@@ -26,7 +26,7 @@ PRESTIGE_MERGED_PR_FULL_AT = 12
 # ``commitContributionsByRepository`` only reports commits after they land on
 # the upstream default branch (or gh-pages). This is sufficient landing evidence
 # for canonical projects whose official flow does not mark a GitHub PR MERGED.
-SINGLE_DEFAULT_BRANCH_COMMIT_IMPACT_REPOS = {"git/git"}
+SINGLE_DEFAULT_BRANCH_COMMIT_IMPACT_REPOS = {"git/git", "ffmpeg/ffmpeg"}
 ORG_ATTRIBUTED_MIN_SCORE = 5
 ORG_ATTRIBUTED_COMMIT_MIN = 50
 ORG_ATTRIBUTED_MIXED_COMMIT_MIN = 20

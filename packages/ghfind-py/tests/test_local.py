@@ -143,3 +143,44 @@ def test_git_git_single_default_branch_commit_counts_as_ecosystem_impact():
     assert impact["impact_repo_count"] == 1
     assert impact["impact_commit_count"] == 1
     assert impact["impact_pr_count"] == 0
+
+
+def test_ffmpeg_single_default_branch_commit_counts_as_ecosystem_impact():
+    base = {
+        "stars": 70854,
+        "is_private": False,
+        "is_fork": False,
+        "commits": 1,
+        "prs": 0,
+        "active_years": 1,
+    }
+    impact = compute_impact_from_contrib_map(
+        [
+            {**base, "repo": "FFmpeg/FFmpeg", "owner_login": "FFmpeg"},
+            {
+                **base,
+                "repo": "foundation/drive-by",
+                "owner_login": "foundation",
+            },
+        ],
+        "contributor",
+    )
+
+    assert impact["impact_repos"] == [
+        {"repo": "FFmpeg/FFmpeg", "stars": 70854, "commits": 1, "prs": 0},
+    ]
+    assert impact["impact_repo_count"] == 1
+    assert impact["impact_commit_count"] == 1
+    assert impact["impact_pr_count"] == 0
+
+    rejected = compute_impact_from_contrib_map(
+        [
+            {**base, "repo": "FFmpeg/FFmpeg", "owner_login": "FFmpeg", "commits": 0},
+            {**base, "repo": "FFmpeg/FFmpeg", "owner_login": "FFmpeg", "is_fork": True},
+            {**base, "repo": "FFmpeg/FFmpeg", "owner_login": "FFmpeg", "is_private": True},
+            {**base, "repo": "FFmpeg/FFmpeg", "owner_login": "FFmpeg", "stars": 199},
+        ],
+        "contributor",
+    )
+    assert rejected["impact_repos"] == []
+    assert rejected["impact_repo_count"] == 0
