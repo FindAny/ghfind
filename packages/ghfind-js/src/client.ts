@@ -116,13 +116,14 @@ export class GhFind {
     this.host = raw.replace(/\/+$/, "");
     this.apiKey = options.apiKey;
     this.githubToken = options.githubToken;
-    const f = options.fetch ?? (globalThis.fetch as unknown as FetchLike | undefined);
+    const globalFetch = globalThis.fetch as unknown as FetchLike | undefined;
+    const f = options.fetch ?? globalFetch;
     if (!f) {
       throw new GhFindError(
         "No fetch implementation available. Pass `fetch` in options (Node <18 or non-standard runtime).",
       );
     }
-    this.fetchImpl = f;
+    this.fetchImpl = f === globalFetch ? f.bind(globalThis) : (...args) => f(...args);
   }
 
   private authHeaders(): Record<string, string> {

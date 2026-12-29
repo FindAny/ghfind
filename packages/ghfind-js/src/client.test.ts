@@ -275,4 +275,47 @@ describe("GhFind", () => {
     expect("vs" in gh).toBe(false);
     expect("vsCardUrl" in gh).toBe(false);
   });
+
+  it("binds globalThis.fetch for default and explicit global fetch", async () => {
+    const { fetch: stub } = fakeFetch(() => ({ json: { final_score: 99 } }));
+    const receivers: unknown[] = [];
+    const strictFetch = function (this: unknown, ...args: Parameters<FetchLike>) {
+      receivers.push(this);
+      if (this !== globalThis) throw new TypeError("Illegal invocation");
+      return stub(...args);
+    };
+    vi.stubGlobal("fetch", strictFetch);
+    try {
+      const a = await new GhFind().getScore("torvalds");
+      const b = await new GhFind({ fetch: globalThis.fetch as unknown as FetchLike }).getScore("torvalds");
+      expect([a.final_score, b.final_score]).toEqual([99, 99]);
+      expect(receivers).toEqual([globalThis, globalThis]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("invokes custom fetch unbound and preserves bound receivers", async () => {
+    const { fetch: stub } = fakeFetch(() => ({ json: { final_score: 99 } }));
+    const owner = { id: "owner" };
+    const seen: { self: unknown; argc: number }[] = [];
+    const custom = function (this: unknown, ...args: Parameters<FetchLike>) {
+      seen.push({ self: this, argc: args.length });
+      return stub(...args);
+    };
+    await new GhFind({ fetch: custom }).getScore("torvalds");
+    await new GhFind({ fetch: custom.bind(owner) }).getScore("torvalds");
+    expect(seen).toEqual([{ self: undefined, argc: 2 }, { self: owner, argc: 2 }]);
+  });
+
+  it("throws GhFindError when global fetch is missing unless options.fetch is passed", async () => {
+    const { fetch } = fakeFetch(() => ({ json: { final_score: 42 } }));
+    vi.stubGlobal("fetch", undefined);
+    try {
+      expect(() => new GhFind()).toThrow(GhFindError);
+      expect((await new GhFind({ fetch }).getScore("octocat")).final_score).toBe(42);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
